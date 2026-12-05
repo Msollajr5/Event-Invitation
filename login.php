@@ -117,8 +117,13 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             if ($isValid && $user) {
                 sec_rate_clear('login', $rateKeys);
                 $uid = (int)$user['id'];
-                // Check if TOTP 2FA is enabled for this user
-                $totpRow = db_fetch_one("SELECT enabled FROM sec_totp_secrets WHERE user_id = :uid AND enabled = 1 LIMIT 1", ['uid' => $uid]);
+                // Check if TOTP 2FA is enabled for this user (safe if table not yet created)
+                $totpRow = null;
+                try {
+                    $totpRow = db_fetch_one("SELECT enabled FROM sec_totp_secrets WHERE user_id = :uid AND enabled = 1 LIMIT 1", ['uid' => $uid]);
+                } catch (Throwable $e) {
+                    $totpRow = null;
+                }
                 if ($totpRow) {
                     $_SESSION['pending_2fa'] = [
                         'user_id'    => $uid,

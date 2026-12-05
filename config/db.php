@@ -448,6 +448,7 @@ function auth_user() {
 }
 
 function require_auth() {
+    sec_ensure_tables();
     sec_enforce_session_timeouts();
     if (!auth_user()) {
         header('Location: login.php');

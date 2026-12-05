@@ -174,23 +174,28 @@ function sec_ensure_tables(): void {
             )
         ");
 
-        // Ensure users.must_change_password & users.session_version columns exist
-        $existingCols = [];
-        if ($driver === 'sqlite') {
-            foreach ($pdo->query("PRAGMA table_info(users)")->fetchAll(PDO::FETCH_ASSOC) as $c) {
-                $existingCols[strtolower($c['name'])] = true;
-            }
-        } else {
-            foreach ($pdo->query("SHOW COLUMNS FROM users")->fetchAll(PDO::FETCH_ASSOC) as $c) {
-                $existingCols[strtolower($c['Field'])] = true;
-            }
-        }
-        if (empty($existingCols['must_change_password'])) {
-            $pdo->exec("ALTER TABLE users ADD COLUMN must_change_password TINYINT(1) NOT NULL DEFAULT 0");
-        }
-        if (empty($existingCols['session_version'])) {
-            $pdo->exec("ALTER TABLE users ADD COLUMN session_version INT NOT NULL DEFAULT 1");
-        }
+        // Ensure users.must_change_password, users.session_version, events.deleted_at, guests.deleted_at exist
+        $ensureCol = static function (PDO $pdo, string $driver, string $table, string $col, string $def): void {
+            try {
+                $cols = [];
+                if ($driver === 'sqlite') {
+                    foreach ($pdo->query("PRAGMA table_info({$table})")->fetchAll(PDO::FETCH_ASSOC) as $c) {
+                        $cols[strtolower($c['name'])] = true;
+                    }
+                } else {
+                    foreach ($pdo->query("SHOW COLUMNS FROM `{$table}`")->fetchAll(PDO::FETCH_ASSOC) as $c) {
+                        $cols[strtolower($c['Field'])] = true;
+                    }
+                }
+                if (empty($cols[strtolower($col)])) {
+                    $pdo->exec("ALTER TABLE `{$table}` ADD COLUMN `{$col}` {$def}");
+                }
+            } catch (Throwable $ignored) {}
+        };
+        $ensureCol($pdo, $driver, 'users', 'must_change_password', 'TINYINT(1) NOT NULL DEFAULT 0');
+        $ensureCol($pdo, $driver, 'users', 'session_version', 'INT NOT NULL DEFAULT 1');
+        $ensureCol($pdo, $driver, 'events', 'deleted_at', 'DATETIME NULL DEFAULT NULL');
+        $ensureCol($pdo, $driver, 'guests', 'deleted_at', 'DATETIME NULL DEFAULT NULL');
     } catch (Throwable $e) {
         app_log_error('sec_ensure_tables warning', $e);
     }

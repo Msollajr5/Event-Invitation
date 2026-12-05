@@ -1,16 +1,31 @@
-# Leula Events - Production Hosting Security & Routing (.htaccess)
+# Leula Events - Production Hosting Security, HTTPS Redirect & Routing (.htaccess)
 # Compatible with Apache mod_rewrite / LiteSpeed / FastCGI (no php_flag directives)
 
 DirectoryIndex index.php login.php
 Options -Indexes
 
-# Block direct web access to sensitive configuration, storage, logs, and SQL files
 <IfModule mod_rewrite.c>
     RewriteEngine On
+
+    # Force HTTPS on hosted domains (skips localhost / 127.0.0.1 / .local for local XAMPP)
+    RewriteCond %{HTTPS} !=on
+    RewriteCond %{HTTP:X-Forwarded-Proto} !https [NC]
+    RewriteCond %{HTTP_HOST} !^(localhost|127\.0\.0\.1|\[::1\])(:[0-9]+)?$ [NC]
+    RewriteCond %{HTTP_HOST} !\.local(:[0-9]+)?$ [NC]
+    RewriteRule ^ https://%{HTTP_HOST}%{REQUEST_URI} [R=301,L]
+
+    # Block direct web access to sensitive configuration, storage, logs, scripts, and git
     RewriteRule ^(config|storage|scripts|docs|\.git)(/|$) - [F,L]
 </IfModule>
 
-<FilesMatch "\.(sql|sqlite|sqlite3|log|md|sh|bak|ini)$">
+<IfModule mod_headers.c>
+    Header always set X-Content-Type-Options "nosniff"
+    Header always set X-Frame-Options "SAMEORIGIN"
+    Header always set Referrer-Policy "strict-origin-when-cross-origin"
+    Header always set Strict-Transport-Security "max-age=31536000; includeSubDomains" env=HTTPS
+</IfModule>
+
+<FilesMatch "(^\.env|\.sql$|\.sqlite$|\.sqlite3$|\.log$|\.md$|\.sh$|\.bak$|\.ini$)">
     <IfModule mod_authz_core.c>
         Require all denied
     </IfModule>
