@@ -109,6 +109,8 @@ CREATE TABLE `users` (
   `last_login_at` TIMESTAMP NULL DEFAULT NULL,
   `last_login_ip` VARCHAR(45) DEFAULT NULL,
   `remember_token` VARCHAR(100) DEFAULT NULL,
+  `must_change_password` TINYINT(1) NOT NULL DEFAULT 0,
+  `session_version` INT NOT NULL DEFAULT 1,
   `created_at` TIMESTAMP NULL DEFAULT NULL,
   `updated_at` TIMESTAMP NULL DEFAULT NULL,
   PRIMARY KEY (`id`),
@@ -618,37 +620,103 @@ COMMIT;
 
 -- ==============================================================================
 -- DATABASE CREATION AND INITIAL SEEDING COMPLETE
--- Database: invitation_system
--- Tables: 25 Normalized Tables Created
--- Default Admin: admin@leulaevents.com / password123
--- Organizer: organizer@leulaevents.com / password123
--- Gate Officer: officer@leulaevents.com / password123
 -- ==============================================================================
 
-
 -- ============================================================================
--- 26. LARAVEL CACHE & SESSIONS TABLES
+-- Leula Events — Non-Destructive Hosted MySQL Schema Sync
+-- Safe to run on an existing production database in phpMyAdmin.
+-- Preserves ALL existing users, events, guests, invitations, and check-ins.
 -- ============================================================================
-CREATE TABLE IF NOT EXISTS \cache\ (
-    \key\ VARCHAR(255) NOT NULL PRIMARY KEY,
-    \alue\ MEDIUMTEXT NOT NULL,
-    \expiration\ INT NOT NULL
+
+SET NAMES utf8mb4;
+
+CREATE TABLE IF NOT EXISTS `invitation_sites` (
+    `id` BIGINT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
+    `event_id` BIGINT UNSIGNED NOT NULL UNIQUE,
+    `template_id` VARCHAR(80) NOT NULL DEFAULT 'jasmine_green',
+    `slug` VARCHAR(140) NOT NULL UNIQUE,
+    `status` VARCHAR(20) NOT NULL DEFAULT 'draft',
+    `content` LONGTEXT NOT NULL,
+    `published_content` LONGTEXT NULL,
+    `published_template_id` VARCHAR(80) NULL,
+    `version` INT UNSIGNED NOT NULL DEFAULT 1,
+    `created_by` BIGINT UNSIGNED NULL,
+    `published_at` DATETIME NULL,
+    `created_at` DATETIME DEFAULT CURRENT_TIMESTAMP,
+    `updated_at` DATETIME DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
-CREATE TABLE IF NOT EXISTS \cache_locks\ (
-    \key\ VARCHAR(255) NOT NULL PRIMARY KEY,
-    \owner\ VARCHAR(255) NOT NULL,
-    \expiration\ INT NOT NULL
+CREATE TABLE IF NOT EXISTS `invitation_site_media` (
+    `id` BIGINT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
+    `event_id` BIGINT UNSIGNED NOT NULL,
+    `kind` VARCHAR(20) NOT NULL DEFAULT 'image',
+    `file_path` VARCHAR(255) NOT NULL,
+    `mime` VARCHAR(80) NULL,
+    `size_bytes` INT UNSIGNED NOT NULL DEFAULT 0,
+    `original_name` VARCHAR(255) NULL,
+    `uploaded_by` BIGINT UNSIGNED NULL,
+    `created_at` DATETIME DEFAULT CURRENT_TIMESTAMP,
+    KEY `idx_ism_event` (`event_id`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
-CREATE TABLE IF NOT EXISTS \sessions\ (
-    \id\ VARCHAR(255) NOT NULL PRIMARY KEY,
-    \user_id\ BIGINT UNSIGNED NULL,
-    \ip_address\ VARCHAR(45) NULL,
-    \user_agent\ TEXT NULL,
-    \payload\ LONGTEXT NOT NULL,
-    \last_activity\ INT NOT NULL,
-    INDEX \sessions_user_id_index\ (\user_id\),
-    INDEX \sessions_last_activity_index\ (\last_activity\)
+CREATE TABLE IF NOT EXISTS `invitation_guestbook` (
+    `id` BIGINT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
+    `event_id` BIGINT UNSIGNED NOT NULL,
+    `guest_id` BIGINT UNSIGNED NULL,
+    `author_name` VARCHAR(120) NOT NULL,
+    `message` TEXT NOT NULL,
+    `attending` VARCHAR(20) NOT NULL DEFAULT 'yes',
+    `status` VARCHAR(20) NOT NULL DEFAULT 'approved',
+    `ip_address` VARCHAR(64) NULL,
+    `created_at` DATETIME DEFAULT CURRENT_TIMESTAMP,
+    KEY `idx_igb_event` (`event_id`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
+CREATE TABLE IF NOT EXISTS `sec_remember_tokens` (
+    `id` INT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
+    `user_id` INT UNSIGNED NOT NULL,
+    `selector` VARCHAR(32) NOT NULL UNIQUE,
+    `validator_hash` VARCHAR(64) NOT NULL,
+    `expires_at` DATETIME NOT NULL,
+    `created_at` DATETIME DEFAULT CURRENT_TIMESTAMP
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE IF NOT EXISTS `sec_password_reset_tokens` (
+    `id` INT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
+    `user_id` INT UNSIGNED NOT NULL,
+    `token_hash` VARCHAR(64) NOT NULL UNIQUE,
+    `expires_at` DATETIME NOT NULL,
+    `used_at` DATETIME NULL,
+    `created_at` DATETIME DEFAULT CURRENT_TIMESTAMP
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE IF NOT EXISTS `sec_totp_secrets` (
+    `user_id` INT UNSIGNED NOT NULL PRIMARY KEY,
+    `secret` VARCHAR(64) NOT NULL,
+    `enabled` TINYINT(1) NOT NULL DEFAULT 0,
+    `recovery_hashes` TEXT NULL,
+    `updated_at` DATETIME DEFAULT CURRENT_TIMESTAMP
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE IF NOT EXISTS `cache` (
+    `key` VARCHAR(255) NOT NULL PRIMARY KEY,
+    `value` MEDIUMTEXT NOT NULL,
+    `expiration` INT NOT NULL
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE IF NOT EXISTS `cache_locks` (
+    `key` VARCHAR(255) NOT NULL PRIMARY KEY,
+    `owner` VARCHAR(255) NOT NULL,
+    `expiration` INT NOT NULL
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE IF NOT EXISTS `sessions` (
+    `id` VARCHAR(255) NOT NULL PRIMARY KEY,
+    `user_id` BIGINT UNSIGNED NULL,
+    `ip_address` VARCHAR(45) NULL,
+    `user_agent` TEXT NULL,
+    `payload` LONGTEXT NOT NULL,
+    `last_activity` INT NOT NULL,
+    INDEX `sessions_user_id_index` (`user_id`),
+    INDEX `sessions_last_activity_index` (`last_activity`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
