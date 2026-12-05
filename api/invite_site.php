@@ -127,25 +127,37 @@ if (!in_array($action, $publicActions, true)) {
     if ($action === 'upload') {
         invite_check_csrf();
         $kind = ($_POST['kind'] ?? 'image') === 'audio' ? 'audio' : 'image';
-        if (empty($_FILES['file']) || ($_FILES['file']['error'] ?? UPLOAD_ERR_NO_FILE) !== UPLOAD_ERR_OK) {
+        $uploadErr = $_FILES['file']['error'] ?? UPLOAD_ERR_NO_FILE;
+        if (empty($_FILES['file']) || $uploadErr !== UPLOAD_ERR_OK) {
+            if ($uploadErr === UPLOAD_ERR_INI_SIZE || $uploadErr === UPLOAD_ERR_FORM_SIZE) {
+                invite_json(['success' => false, 'code' => 'FILE_TOO_LARGE', 'error' => 'File exceeds server PHP upload limit.'], 413);
+            }
             invite_json(['success' => false, 'error' => 'Please select a valid file to upload.'], 400);
         }
         $file = $_FILES['file'];
-        $maxBytes = $kind === 'audio' ? 12 * 1024 * 1024 : 8 * 1024 * 1024;
+        $maxBytes = $kind === 'audio' ? 15 * 1024 * 1024 : 12 * 1024 * 1024;
         if ((int)$file['size'] <= 0 || (int)$file['size'] > $maxBytes) {
-            invite_json(['success' => false, 'error' => $kind === 'audio' ? 'Audio must be under 12 MB.' : 'Image must be under 8 MB.'], 400);
+            invite_json(['success' => false, 'code' => 'FILE_TOO_LARGE', 'error' => $kind === 'audio' ? 'Audio must be under 15 MB.' : 'Image must be under 12 MB.'], 413);
         }
 
         $finfo = function_exists('finfo_open') ? @finfo_open(FILEINFO_MIME_TYPE) : null;
-        $mime = $finfo ? @finfo_file($finfo, $file['tmp_name']) : ($file['type'] ?? '');
+        $mime = $finfo ? (string)@finfo_file($finfo, $file['tmp_name']) : (string)($file['type'] ?? '');
         if ($finfo) @finfo_close($finfo);
+
+        // Fallback magic-byte image detection for shared hosting without fileinfo or phone uploads
+        if ($kind === 'image' && ($mime === '' || $mime === 'application/octet-stream') && function_exists('getimagesize')) {
+            $imgInfo = @getimagesize($file['tmp_name']);
+            if (!empty($imgInfo['mime'])) {
+                $mime = (string)$imgInfo['mime'];
+            }
+        }
 
         $allowed = $kind === 'audio'
             ? ['audio/mpeg' => 'mp3', 'audio/mp3' => 'mp3', 'audio/ogg' => 'ogg', 'audio/wav' => 'wav', 'audio/x-wav' => 'wav', 'audio/mp4' => 'm4a', 'audio/x-m4a' => 'm4a', 'audio/aac' => 'm4a']
-            : ['image/jpeg' => 'jpg', 'image/png' => 'png', 'image/webp' => 'webp', 'image/gif' => 'gif'];
+            : ['image/jpeg' => 'jpg', 'image/pjpeg' => 'jpg', 'image/png' => 'png', 'image/webp' => 'webp', 'image/gif' => 'gif'];
 
         if (!isset($allowed[$mime])) {
-            invite_json(['success' => false, 'error' => 'Unsupported file format (' . htmlspecialchars((string)$mime) . ').'], 400);
+            invite_json(['success' => false, 'error' => 'Unsupported file format (' . htmlspecialchars($mime) . '). Use JPG, PNG, or WEBP.'], 400);
         }
         $ext = $allowed[$mime];
         $relDir = "uploads/invitations/{$eventId}";

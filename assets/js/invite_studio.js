@@ -818,18 +818,67 @@
   }
 
   // ------------------------------------------------------------------
-  // Uploads (Images & Audio)
+  // Uploads (Images up to 12 MB with automatic fallback optimization for strict shared hosts)
   // ------------------------------------------------------------------
+  async function optimizeImageIfNeeded(file, maxDim = 2200, quality = 0.88) {
+    return new Promise((resolve) => {
+      const img = new Image();
+      const objUrl = URL.createObjectURL(file);
+      img.onload = () => {
+        URL.revokeObjectURL(objUrl);
+        let w = img.naturalWidth || img.width;
+        let h = img.naturalHeight || img.height;
+        if (w > maxDim || h > maxDim) {
+          const scale = maxDim / Math.max(w, h);
+          w = Math.round(w * scale);
+          h = Math.round(h * scale);
+        }
+        const canvas = document.createElement('canvas');
+        canvas.width = w;
+        canvas.height = h;
+        const ctx = canvas.getContext('2d');
+        ctx.drawImage(img, 0, 0, w, h);
+        canvas.toBlob((blob) => {
+          if (!blob) { resolve(file); return; }
+          const baseName = (file.name || 'photo').replace(/\.[^.]+$/, '') + '.jpg';
+          resolve(new File([blob], baseName, { type: 'image/jpeg' }));
+        }, 'image/jpeg', quality);
+      };
+      img.onerror = () => { URL.revokeObjectURL(objUrl); resolve(file); };
+      img.src = objUrl;
+    });
+  }
+
   async function uploadFile(file, kind) {
-    const fd = new FormData();
-    fd.append('event_id', String(eventId));
-    fd.append('kind', kind);
-    fd.append('csrf', csrf);
-    fd.append('file', file);
-    const r = await fetch(`${API}?action=upload`, { method: 'POST', credentials: 'same-origin', body: fd });
-    const d = await r.json();
-    if (!r.ok || !d.success) throw new Error(d.error || 'Upload failed');
-    return d.url;
+    const maxBytes = kind === 'audio' ? 15 * 1024 * 1024 : 12 * 1024 * 1024;
+    if (file.size > maxBytes) {
+      throw new Error(kind === 'audio' ? 'Audio must be under 15 MB.' : 'Picture must be under 12 MB.');
+    }
+
+    async function sendBlob(blob) {
+      const fd = new FormData();
+      fd.append('event_id', String(eventId));
+      fd.append('kind', kind);
+      fd.append('csrf', csrf);
+      fd.append('file', blob);
+      const r = await fetch(`${API}?action=upload`, { method: 'POST', credentials: 'same-origin', body: fd });
+      const text = await r.text();
+      let d = null;
+      try { d = JSON.parse(text); } catch (e) {}
+      return { ok: r.ok, status: r.status, data: d };
+    }
+
+    let res = await sendBlob(file);
+    // If shared hosting rejects a large 10MB image with 413/server cap, optimize and retry once cleanly
+    if (!res.ok && kind === 'image' && (res.status === 413 || (res.data && res.data.code === 'FILE_TOO_LARGE') || !res.data)) {
+      const optimized = await optimizeImageIfNeeded(file, 2000, 0.86);
+      res = await sendBlob(optimized);
+    }
+
+    if (!res.ok || !res.data || !res.data.success) {
+      throw new Error((res.data && res.data.error) || `Upload failed (HTTP ${res.status})`);
+    }
+    return res.data.url;
   }
 
   let replacePhotoIdx = -1;

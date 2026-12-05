@@ -205,7 +205,7 @@ function sec_ensure_tables(): void {
 // 4. Secure Session Initialization, Timeouts & Rotating Remember-Me Tokens
 // ============================================================================
 function sec_remember_cookie_name(): string {
-    return sec_is_https() ? '__Host-leula_rem' : 'leula_rem';
+    return 'leula_rem';
 }
 
 function sec_init_session(): void {
@@ -224,8 +224,7 @@ function sec_init_session(): void {
     @ini_set('session.cookie_httponly', '1');
 
     $isHttps = sec_is_https();
-    $cookieName = $isHttps ? '__Host-leula_sess' : 'leula_sess';
-    @session_name($cookieName);
+    @session_name('leula_sess');
 
     if (PHP_SAPI !== 'cli') {
         @session_set_cookie_params([
