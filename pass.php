@@ -139,7 +139,15 @@ if ($pass) {
 $designConfig = [];
 $savedDesignRow = null;
 if ($pass) {
-    $savedDesignRow = db_fetch_one("SELECT id, canvas_data, canva_bg_data, canva_bg_mime FROM invitation_designs WHERE event_id = :eid ORDER BY id DESC LIMIT 1", ['eid' => $pass['event_id']]);
+    try {
+        $savedDesignRow = db_fetch_one("SELECT id, canvas_data, canva_bg_data, canva_bg_mime FROM invitation_designs WHERE event_id = :eid ORDER BY id DESC LIMIT 1", ['eid' => $pass['event_id']]);
+    } catch (Throwable $t) {
+        try {
+            $savedDesignRow = db_fetch_one("SELECT id, canvas_data FROM invitation_designs WHERE event_id = :eid ORDER BY id DESC LIMIT 1", ['eid' => $pass['event_id']]);
+        } catch (Throwable $t2) {
+            $savedDesignRow = null;
+        }
+    }
     if ($savedDesignRow && !empty($savedDesignRow['canvas_data'])) {
         $designConfig = json_decode($savedDesignRow['canvas_data'], true) ?: [];
     }

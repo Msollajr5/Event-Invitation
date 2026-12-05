@@ -611,9 +611,27 @@ function get_active_event(): ?array {
  */
 function db_query(string $sql, array $params = []) {
     $db = get_db();
-    $stmt = $db->prepare($sql);
-    $stmt->execute($params);
-    return $stmt;
+    try {
+        $stmt = $db->prepare($sql);
+        $stmt->execute($params);
+        return $stmt;
+    } catch (PDOException $e) {
+        $msg = $e->getMessage();
+        // Auto-heal missing deleted_at column on older hosted MySQL databases
+        if (stripos($msg, 'deleted_at') !== false && (stripos($msg, 'Unknown column') !== false || stripos($msg, 'no such column') !== false)) {
+            if (function_exists('sec_ensure_tables')) {
+                sec_ensure_tables();
+            }
+            $fallbackSql = preg_replace('/\bAND\s+[a-zA-Z0-9_.]*deleted_at\s+IS\s+NULL\b/i', '', $sql);
+            $fallbackSql = preg_replace('/\bWHERE\s+[a-zA-Z0-9_.]*deleted_at\s+IS\s+NULL\b/i', 'WHERE 1=1', $fallbackSql);
+            if ($fallbackSql !== $sql) {
+                $stmt = $db->prepare($fallbackSql);
+                $stmt->execute($params);
+                return $stmt;
+            }
+        }
+        throw $e;
+    }
 }
 
 function db_fetch_all(string $sql, array $params = []): array {
