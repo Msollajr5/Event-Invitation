@@ -25,7 +25,6 @@ DROP TABLE IF EXISTS `notifications`;
 DROP TABLE IF EXISTS `system_settings`;
 DROP TABLE IF EXISTS `message_logs`;
 DROP TABLE IF EXISTS `check_ins`;
-DROP TABLE IF EXISTS `rsvp_records`;
 DROP TABLE IF EXISTS `gate_officer`;
 DROP TABLE IF EXISTS `gates`;
 DROP TABLE IF EXISTS `qr_tokens`;
@@ -43,30 +42,10 @@ DROP TABLE IF EXISTS `permission_role`;
 DROP TABLE IF EXISTS `permissions`;
 DROP TABLE IF EXISTS `users`;
 DROP TABLE IF EXISTS `roles`;
-DROP TABLE IF EXISTS `organizations`;
 
 -- ------------------------------------------------------------------------------
 -- 3. TABLE DEFINITIONS
 -- ------------------------------------------------------------------------------
-
--- Table: organizations
-CREATE TABLE `organizations` (
-  `id` BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
-  `name` VARCHAR(255) NOT NULL,
-  `slug` VARCHAR(255) NOT NULL,
-  `email` VARCHAR(255) DEFAULT NULL,
-  `phone` VARCHAR(50) DEFAULT NULL,
-  `address` TEXT DEFAULT NULL,
-  `website` VARCHAR(255) DEFAULT NULL,
-  `logo` VARCHAR(255) DEFAULT NULL,
-  `brand_color_primary` VARCHAR(50) DEFAULT '#0f172a',
-  `brand_color_secondary` VARCHAR(50) DEFAULT '#10b981',
-  `is_active` TINYINT(1) NOT NULL DEFAULT 1,
-  `created_at` TIMESTAMP NULL DEFAULT NULL,
-  `updated_at` TIMESTAMP NULL DEFAULT NULL,
-  PRIMARY KEY (`id`),
-  UNIQUE KEY `organizations_slug_unique` (`slug`)
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 -- Table: roles
 CREATE TABLE `roles` (
@@ -107,7 +86,6 @@ CREATE TABLE `permission_role` (
 -- Table: users (Hardened with TOTP, Lockout & Argon2/Bcrypt)
 CREATE TABLE `users` (
   `id` BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
-  `organization_id` BIGINT UNSIGNED DEFAULT NULL,
   `role_id` BIGINT UNSIGNED DEFAULT NULL,
   `name` VARCHAR(255) NOT NULL,
   `email` VARCHAR(255) NOT NULL,
@@ -135,9 +113,7 @@ CREATE TABLE `users` (
   `updated_at` TIMESTAMP NULL DEFAULT NULL,
   PRIMARY KEY (`id`),
   UNIQUE KEY `users_email_unique` (`email`),
-  KEY `users_organization_id_foreign` (`organization_id`),
   KEY `users_role_id_foreign` (`role_id`),
-  CONSTRAINT `users_organization_id_foreign` FOREIGN KEY (`organization_id`) REFERENCES `organizations` (`id`) ON DELETE CASCADE,
   CONSTRAINT `users_role_id_foreign` FOREIGN KEY (`role_id`) REFERENCES `roles` (`id`) ON DELETE SET NULL
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
@@ -182,7 +158,6 @@ CREATE TABLE `event_categories` (
 -- Table: events
 CREATE TABLE `events` (
   `id` BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
-  `organization_id` BIGINT UNSIGNED NOT NULL,
   `created_by` BIGINT UNSIGNED NOT NULL,
   `event_category_id` BIGINT UNSIGNED DEFAULT NULL,
   `title` VARCHAR(255) NOT NULL,
@@ -200,16 +175,12 @@ CREATE TABLE `events` (
   `guest_capacity` INT DEFAULT NULL,
   `status` ENUM('draft', 'published', 'closed', 'archived') NOT NULL DEFAULT 'draft',
   `is_published` TINYINT(1) NOT NULL DEFAULT 0,
-  `rsvp_enabled` TINYINT(1) NOT NULL DEFAULT 1,
-  `rsvp_deadline` DATETIME DEFAULT NULL,
   `created_at` TIMESTAMP NULL DEFAULT NULL,
   `updated_at` TIMESTAMP NULL DEFAULT NULL,
   PRIMARY KEY (`id`),
   UNIQUE KEY `events_slug_unique` (`slug`),
-  KEY `events_organization_id_foreign` (`organization_id`),
   KEY `events_created_by_foreign` (`created_by`),
   KEY `events_event_category_id_foreign` (`event_category_id`),
-  CONSTRAINT `events_organization_id_foreign` FOREIGN KEY (`organization_id`) REFERENCES `organizations` (`id`) ON DELETE CASCADE,
   CONSTRAINT `events_created_by_foreign` FOREIGN KEY (`created_by`) REFERENCES `users` (`id`) ON DELETE CASCADE,
   CONSTRAINT `events_event_category_id_foreign` FOREIGN KEY (`event_category_id`) REFERENCES `event_categories` (`id`) ON DELETE SET NULL
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
@@ -247,7 +218,6 @@ CREATE TABLE `guest_categories` (
 -- Table: guests
 CREATE TABLE `guests` (
   `id` BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
-  `organization_id` BIGINT UNSIGNED NOT NULL,
   `event_id` BIGINT UNSIGNED NOT NULL,
   `guest_category_id` BIGINT UNSIGNED DEFAULT NULL,
   `registered_by` BIGINT UNSIGNED DEFAULT NULL,
@@ -263,11 +233,9 @@ CREATE TABLE `guests` (
   `created_at` TIMESTAMP NULL DEFAULT NULL,
   `updated_at` TIMESTAMP NULL DEFAULT NULL,
   PRIMARY KEY (`id`),
-  KEY `guests_organization_id_foreign` (`organization_id`),
   KEY `guests_event_id_foreign` (`event_id`),
   KEY `guests_guest_category_id_foreign` (`guest_category_id`),
   KEY `guests_registered_by_foreign` (`registered_by`),
-  CONSTRAINT `guests_organization_id_foreign` FOREIGN KEY (`organization_id`) REFERENCES `organizations` (`id`) ON DELETE CASCADE,
   CONSTRAINT `guests_event_id_foreign` FOREIGN KEY (`event_id`) REFERENCES `events` (`id`) ON DELETE CASCADE,
   CONSTRAINT `guests_guest_category_id_foreign` FOREIGN KEY (`guest_category_id`) REFERENCES `guest_categories` (`id`) ON DELETE SET NULL,
   CONSTRAINT `guests_registered_by_foreign` FOREIGN KEY (`registered_by`) REFERENCES `users` (`id`) ON DELETE SET NULL
@@ -312,7 +280,6 @@ CREATE TABLE `invitation_designs` (
 -- Table: invitations
 CREATE TABLE `invitations` (
   `id` BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
-  `organization_id` BIGINT UNSIGNED NOT NULL,
   `event_id` BIGINT UNSIGNED NOT NULL,
   `guest_id` BIGINT UNSIGNED NOT NULL,
   `invitation_design_id` BIGINT UNSIGNED DEFAULT NULL,
@@ -329,11 +296,9 @@ CREATE TABLE `invitations` (
   `updated_at` TIMESTAMP NULL DEFAULT NULL,
   PRIMARY KEY (`id`),
   UNIQUE KEY `invitations_reference_code_unique` (`reference_code`),
-  KEY `invitations_organization_id_foreign` (`organization_id`),
   KEY `invitations_event_id_foreign` (`event_id`),
   KEY `invitations_guest_id_foreign` (`guest_id`),
   KEY `invitations_invitation_design_id_foreign` (`invitation_design_id`),
-  CONSTRAINT `invitations_organization_id_foreign` FOREIGN KEY (`organization_id`) REFERENCES `organizations` (`id`) ON DELETE CASCADE,
   CONSTRAINT `invitations_event_id_foreign` FOREIGN KEY (`event_id`) REFERENCES `events` (`id`) ON DELETE CASCADE,
   CONSTRAINT `invitations_guest_id_foreign` FOREIGN KEY (`guest_id`) REFERENCES `guests` (`id`) ON DELETE CASCADE,
   CONSTRAINT `invitations_invitation_design_id_foreign` FOREIGN KEY (`invitation_design_id`) REFERENCES `invitation_designs` (`id`) ON DELETE SET NULL
@@ -367,6 +332,7 @@ CREATE TABLE `gates` (
   `code` VARCHAR(50) NOT NULL,
   `description` TEXT DEFAULT NULL,
   `is_active` TINYINT(1) NOT NULL DEFAULT 1,
+  `allowed_categories` VARCHAR(255) NOT NULL DEFAULT 'all',
   `created_at` TIMESTAMP NULL DEFAULT NULL,
   `updated_at` TIMESTAMP NULL DEFAULT NULL,
   PRIMARY KEY (`id`),
@@ -401,7 +367,7 @@ CREATE TABLE `check_ins` (
   `created_at` TIMESTAMP NULL DEFAULT NULL,
   `updated_at` TIMESTAMP NULL DEFAULT NULL,
   PRIMARY KEY (`id`),
-  KEY `check_ins_invitation_id_foreign` (`invitation_id`),
+  UNIQUE KEY `check_ins_invitation_unique` (`invitation_id`),
   KEY `check_ins_guest_id_foreign` (`guest_id`),
   KEY `check_ins_event_id_foreign` (`event_id`),
   KEY `check_ins_gate_id_foreign` (`gate_id`),
@@ -437,34 +403,10 @@ CREATE TABLE `message_logs` (
   CONSTRAINT `message_logs_event_id_foreign` FOREIGN KEY (`event_id`) REFERENCES `events` (`id`) ON DELETE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
--- Table: rsvp_records
-CREATE TABLE `rsvp_records` (
-  `id` BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
-  `invitation_id` BIGINT UNSIGNED NOT NULL,
-  `guest_id` BIGINT UNSIGNED NOT NULL,
-  `event_id` BIGINT UNSIGNED NOT NULL,
-  `response` ENUM('accepted', 'declined', 'tentative') NOT NULL,
-  `attendee_count` INT NOT NULL DEFAULT 1,
-  `dietary_notes` TEXT DEFAULT NULL,
-  `message` TEXT DEFAULT NULL,
-  `responded_at` DATETIME NOT NULL,
-  `ip_address` VARCHAR(45) DEFAULT NULL,
-  `created_at` TIMESTAMP NULL DEFAULT NULL,
-  `updated_at` TIMESTAMP NULL DEFAULT NULL,
-  PRIMARY KEY (`id`),
-  KEY `rsvp_records_invitation_id_foreign` (`invitation_id`),
-  KEY `rsvp_records_guest_id_foreign` (`guest_id`),
-  KEY `rsvp_records_event_id_foreign` (`event_id`),
-  CONSTRAINT `rsvp_records_invitation_id_foreign` FOREIGN KEY (`invitation_id`) REFERENCES `invitations` (`id`) ON DELETE CASCADE,
-  CONSTRAINT `rsvp_records_guest_id_foreign` FOREIGN KEY (`guest_id`) REFERENCES `guests` (`id`) ON DELETE CASCADE,
-  CONSTRAINT `rsvp_records_event_id_foreign` FOREIGN KEY (`event_id`) REFERENCES `events` (`id`) ON DELETE CASCADE
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
-
 -- Table: audit_logs
 CREATE TABLE `audit_logs` (
   `id` BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
   `user_id` BIGINT UNSIGNED DEFAULT NULL,
-  `organization_id` BIGINT UNSIGNED DEFAULT NULL,
   `event_type` VARCHAR(100) NOT NULL,
   `action` VARCHAR(150) NOT NULL,
   `description` TEXT DEFAULT NULL,
@@ -474,9 +416,7 @@ CREATE TABLE `audit_logs` (
   `updated_at` TIMESTAMP NULL DEFAULT NULL,
   PRIMARY KEY (`id`),
   KEY `audit_logs_user_id_foreign` (`user_id`),
-  KEY `audit_logs_organization_id_foreign` (`organization_id`),
-  CONSTRAINT `audit_logs_user_id_foreign` FOREIGN KEY (`user_id`) REFERENCES `users` (`id`) ON DELETE SET NULL,
-  CONSTRAINT `audit_logs_organization_id_foreign` FOREIGN KEY (`organization_id`) REFERENCES `organizations` (`id`) ON DELETE CASCADE
+  CONSTRAINT `audit_logs_user_id_foreign` FOREIGN KEY (`user_id`) REFERENCES `users` (`id`) ON DELETE SET NULL
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 -- Table: notifications
@@ -511,7 +451,6 @@ CREATE TABLE `security_events` (
   `event_type` VARCHAR(100) NOT NULL,
   `severity` ENUM('LOW', 'MEDIUM', 'HIGH', 'CRITICAL') NOT NULL DEFAULT 'LOW',
   `user_id` BIGINT UNSIGNED DEFAULT NULL,
-  `organization_id` BIGINT UNSIGNED DEFAULT NULL,
   `ip_address` VARCHAR(45) DEFAULT NULL,
   `user_agent` TEXT DEFAULT NULL,
   `context` JSON DEFAULT NULL,
@@ -519,30 +458,23 @@ CREATE TABLE `security_events` (
   `updated_at` TIMESTAMP NULL DEFAULT NULL,
   PRIMARY KEY (`id`),
   KEY `security_events_user_id_foreign` (`user_id`),
-  KEY `security_events_organization_id_foreign` (`organization_id`),
   KEY `security_events_severity_index` (`severity`),
-  CONSTRAINT `security_events_user_id_foreign` FOREIGN KEY (`user_id`) REFERENCES `users` (`id`) ON DELETE SET NULL,
-  CONSTRAINT `security_events_organization_id_foreign` FOREIGN KEY (`organization_id`) REFERENCES `organizations` (`id`) ON DELETE SET NULL
+  CONSTRAINT `security_events_user_id_foreign` FOREIGN KEY (`user_id`) REFERENCES `users` (`id`) ON DELETE SET NULL
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 -- ------------------------------------------------------------------------------
 -- 4. SEED DATA INGESTION
 -- ------------------------------------------------------------------------------
 
--- 4.1 Organizations
-INSERT INTO `organizations` (`id`, `name`, `slug`, `email`, `phone`, `address`, `website`, `brand_color_primary`, `brand_color_secondary`, `is_active`, `created_at`, `updated_at`) VALUES
-(1, 'Leula Events Ltd', 'leula-events', 'contact@leulaevents.com', '+255 700 123 456', 'Ocean View Tower, 14th Floor, Dar es Salaam, Tanzania', 'https://leulaevents.com', '#0f172a', '#10b981', 1, NOW(), NOW());
-
 -- 4.2 Roles
 INSERT INTO `roles` (`id`, `name`, `slug`, `display_name`, `description`, `is_system`, `created_at`, `updated_at`) VALUES
 (1, 'Super Administrator', 'super-admin', 'Super Admin', 'Complete platform administration across all tenants and settings', 1, NOW(), NOW()),
-(2, 'Event Administrator', 'event-admin', 'Event Admin', 'Full administrative access to manage organization events, card designs, guests and dispatches', 1, NOW(), NOW()),
+(2, 'Event Administrator', 'event-admin', 'Event Admin', 'Full administrative access to manage events, card designs, guests and dispatches', 1, NOW(), NOW()),
 (3, 'Verification Officer', 'verification-officer', 'Verification Officer', 'Gate personnel authorized to perform optical QR scanning and manual gate verification', 1, NOW(), NOW()),
-(4, 'Guest', 'guest', 'Guest Attendee', 'Attendee access to personal invitations, passes, QR codes, and RSVP forms', 1, NOW(), NOW());
+(4, 'Guest', 'guest', 'Guest Attendee', 'Attendee access to personal invitations, passes, QR codes', 1, NOW(), NOW());
 
 -- 4.3 Permissions
 INSERT INTO `permissions` (`id`, `name`, `slug`, `description`, `created_at`, `updated_at`) VALUES
-(1, 'Manage Organizations', 'manage-organizations', 'Create, edit and oversee client organizations', NOW(), NOW()),
 (2, 'Manage Events', 'manage-events', 'Create, edit, publish and manage event schedules and venues', NOW(), NOW()),
 (3, 'Manage Guests', 'manage-guests', 'Register, bulk import, edit and categorize guest attendees', NOW(), NOW()),
 (4, 'Manage Invitations', 'manage-invitations', 'Design cards with visual editor, generate QR badges and distribute', NOW(), NOW()),
@@ -567,7 +499,7 @@ INSERT INTO `permission_role` (`permission_id`, `role_id`) VALUES
 
 -- 4.5 Users
 -- Default password for all seed accounts is: password123 (hashed with bcrypt / compatible with Laravel Auth)
-INSERT INTO `users` (`id`, `organization_id`, `role_id`, `name`, `email`, `password`, `phone`, `status`, `is_active`, `activated_at`, `language`, `created_at`, `updated_at`) VALUES
+INSERT INTO `users` (`id`, `role_id`, `name`, `email`, `password`, `phone`, `status`, `is_active`, `activated_at`, `language`, `created_at`, `updated_at`) VALUES
 (1, 1, 1, 'System Super Administrator', 'admin@leulaevents.com', '$2y$10$J5CLpke4nZ/fkQCTK40pJeAL3Gmtx2a4T5kTJ3n7biX9PjYXjmFA2', '+255 711 000 001', 'active', 1, NOW(), 'en', NOW(), NOW()),
 (2, 1, 2, 'Sarah Mwangi (Event Director)', 'organizer@leulaevents.com', '$2y$10$J5CLpke4nZ/fkQCTK40pJeAL3Gmtx2a4T5kTJ3n7biX9PjYXjmFA2', '+255 712 345 678', 'active', 1, NOW(), 'en', NOW(), NOW()),
 (3, 1, 3, 'David Kimani (Gate Lead)', 'officer@leulaevents.com', '$2y$10$J5CLpke4nZ/fkQCTK40pJeAL3Gmtx2a4T5kTJ3n7biX9PjYXjmFA2', '+255 713 999 888', 'active', 1, NOW(), 'sw', NOW(), NOW());
@@ -600,7 +532,7 @@ INSERT INTO `invitation_templates` (`id`, `name`, `category`, `orientation`, `wi
 (3, 'Emerald Prestige Leadership Summit', 'Conferences', 'landscape', 800, 550, NULL, '{"background":"#064e3b","objects":[{"type":"text","text":"EAST AFRICA LEADERSHIP SUMMIT","left":60,"top":50,"fontSize":24,"fill":"#6ee7b7","fontWeight":"bold"},{"type":"text","text":"{event_name}","left":60,"top":100,"fontSize":32,"fill":"#ffffff","fontWeight":"bold"},{"type":"text","text":"Honored Delegate: {guest_name} ({guest_category})","left":60,"top":200,"fontSize":22,"fill":"#a7f3d0"},{"type":"text","text":"Date: {event_date} | Venue: {venue}","left":60,"top":270,"fontSize":16,"fill":"#e2e8f0"}]}', 1, NOW(), NOW());
 
 -- 4.9 Sample Demonstration Event
-INSERT INTO `events` (`id`, `organization_id`, `created_by`, `event_category_id`, `title`, `slug`, `description`, `banner_image`, `start_date`, `end_date`, `start_time`, `end_time`, `timezone`, `venue_name`, `venue_address`, `google_maps_link`, `guest_capacity`, `status`, `is_published`, `rsvp_enabled`, `rsvp_deadline`, `created_at`, `updated_at`) VALUES
+INSERT INTO `events` (`id`, `created_by`, `event_category_id`, `title`, `slug`, `description`, `banner_image`, `start_date`, `end_date`, `start_time`, `end_time`, `timezone`, `venue_name`, `venue_address`, `google_maps_link`, `guest_capacity`, `status`, `is_published`, `created_at`, `updated_at`) VALUES
 (1, 1, 2, 1, 'Leula Events Annual Gala & Awards 2026', 'leula-events-annual-gala-2026', 'The premier corporate gala celebrating technological excellence and leadership in East Africa. Dress code: Formal / Black Tie.', 'https://images.unsplash.com/photo-1511578314322-379afb476865?auto=format&fit=crop&w=1200&q=80', '2026-11-21', '2026-11-21', '18:00:00', '23:30:00', 'Africa/Dar_es_Salaam', 'Serena Grand Ballroom', 'Ohio Street, City Centre, Dar es Salaam, Tanzania', 'https://maps.google.com/?q=Dar+es+Salaam+Serena+Hotel', 500, 'published', 1, 1, '2026-11-14 23:59:00', NOW(), NOW()),
 (2, 1, 2, 2, 'Executive Leadership Symposium 2026', 'executive-symposium-2026', 'A closed-door summit convening regional CEOs, central bank governors, and tech founders.', NULL, '2026-12-05', '2026-12-05', '09:00:00', '17:00:00', 'Africa/Dar_es_Salaam', 'Hyatt Regency Dar es Salaam (The Kilimanjaro)', 'Kivukoni Road, Dar es Salaam, Tanzania', 'https://maps.google.com/?q=Hyatt+Regency+Dar+es+Salaam', 150, 'published', 1, 1, '2026-11-28 23:59:00', NOW(), NOW()),
 (3, 1, 2, 3, 'Massawe & Salum Royal Wedding Celebration', 'massawe-salum-wedding-2026', 'Celebrating the holy matrimony and reception of Dr. Reginald Massawe and Hon. Amina Salum.', NULL, '2026-12-19', '2026-12-19', '15:00:00', '23:00:00', 'Africa/Dar_es_Salaam', 'St. Peters Church & Mlimani City Conference Center', 'Sam Nujoma Road, Dar es Salaam, Tanzania', 'https://maps.google.com/?q=Mlimani+City+Conference+Centre', 800, 'draft', 0, 1, '2026-12-10 23:59:00', NOW(), NOW());
@@ -617,7 +549,7 @@ INSERT INTO `gate_officer` (`gate_id`, `user_id`, `assigned_at`) VALUES
 (2, 3, NOW());
 
 -- 4.12 Sample Guests
-INSERT INTO `guests` (`id`, `organization_id`, `event_id`, `guest_category_id`, `registered_by`, `first_name`, `last_name`, `full_name`, `email`, `phone`, `permitted_attendees`, `notes`, `status`, `is_duplicate_checked`, `created_at`, `updated_at`) VALUES
+INSERT INTO `guests` (`id`, `event_id`, `guest_category_id`, `registered_by`, `first_name`, `last_name`, `full_name`, `email`, `phone`, `permitted_attendees`, `notes`, `status`, `is_duplicate_checked`, `created_at`, `updated_at`) VALUES
 (1, 1, 1, 1, 2, 'Dr. Reginald', 'Massawe', 'Dr. Reginald Massawe', 'reginald.m@tanzaniatech.org', '+255712000001', 2, 'Keynote Guest Honoree - High Table 1', 'active', 1, NOW(), NOW()),
 (2, 1, 1, 1, 2, 'Hon. Amina', 'Salum', 'Hon. Amina Salum', 'amina.salum@ict.gov.tz', '+255712000002', 2, 'Ministerial Delegation & Protocol Escort', 'active', 1, NOW(), NOW()),
 (3, 1, 1, 2, 2, 'Eng. Joseph', 'Kagame', 'Eng. Joseph Kagame', 'joseph.k@fintechafrica.com', '+255712000003', 1, 'Fintech Award Nominee - VIP Table 3', 'active', 1, NOW(), NOW()),
@@ -628,7 +560,7 @@ INSERT INTO `guests` (`id`, `organization_id`, `event_id`, `guest_category_id`, 
 (8, 1, 1, 5, 2, 'Fatuma', 'Juma', 'Fatuma Juma', 'fatuma.juma@familyconnect.tz', '+255712000008', 3, 'Founders Family Guest Suite', 'active', 1, NOW(), NOW());
 
 -- 4.13 Invitations
-INSERT INTO `invitations` (`id`, `organization_id`, `event_id`, `guest_id`, `invitation_design_id`, `reference_code`, `status`, `sent_via`, `sent_at`, `delivered_at`, `viewed_at`, `is_checked_in`, `created_at`, `updated_at`) VALUES
+INSERT INTO `invitations` (`id`, `event_id`, `guest_id`, `invitation_design_id`, `reference_code`, `status`, `sent_via`, `sent_at`, `delivered_at`, `viewed_at`, `is_checked_in`, `created_at`, `updated_at`) VALUES
 (1, 1, 1, 1, NULL, 'INV-REG-8821', 'delivered', 'whatsapp', NOW() - INTERVAL 2 DAY, NOW() - INTERVAL 2 DAY, NOW() - INTERVAL 1 DAY, 1, NOW(), NOW()),
 (2, 1, 1, 2, NULL, 'INV-AMI-9943', 'delivered', 'whatsapp', NOW() - INTERVAL 2 DAY, NOW() - INTERVAL 2 DAY, NOW() - INTERVAL 1 DAY, 1, NOW(), NOW()),
 (3, 1, 1, 3, NULL, 'INV-JOS-5512', 'sent', 'sms', NOW() - INTERVAL 1 DAY, NULL, NULL, 0, NOW(), NOW()),
@@ -648,12 +580,6 @@ INSERT INTO `qr_tokens` (`id`, `invitation_id`, `token`, `token_hash`, `is_activ
 (6, 6, 'DEMO-TOKEN-REG-GRA-06', SHA2('DEMO-TOKEN-REG-GRA-06', 256), 1, 0, 0, NULL, NOW() + INTERVAL 30 DAY, NOW(), NOW()),
 (7, 7, 'DEMO-TOKEN-STF-MIC-07', SHA2('DEMO-TOKEN-STF-MIC-07', 256), 1, 0, 0, NULL, NOW() + INTERVAL 30 DAY, NOW(), NOW()),
 (8, 8, 'DEMO-TOKEN-FAM-FAT-08', SHA2('DEMO-TOKEN-FAM-FAT-08', 256), 1, 0, 0, NULL, NOW() + INTERVAL 30 DAY, NOW(), NOW());
-
--- 4.15 RSVP Records
-INSERT INTO `rsvp_records` (`id`, `invitation_id`, `guest_id`, `event_id`, `response`, `attendee_count`, `dietary_notes`, `message`, `responded_at`, `ip_address`, `created_at`, `updated_at`) VALUES
-(1, 1, 1, 1, 'accepted', 2, 'None (Standard Executive Dining)', 'Delighted to attend and looking forward to delivering the opening remarks.', NOW() - INTERVAL 1 DAY, '197.250.201.4', NOW(), NOW()),
-(2, 2, 1, 1, 'accepted', 2, 'Halal preferred', 'Confirmed. Protocol officers have noted arrival time at 18:15.', NOW() - INTERVAL 1 DAY, '197.250.198.12', NOW(), NOW()),
-(3, 3, 1, 1, 'tentative', 1, 'Vegetarian', 'Awaiting flight confirmation from Nairobi conference.', NOW() - INTERVAL 12 HOUR, '105.163.2.88', NOW(), NOW());
 
 -- 4.16 Live Check-ins (Simulated Admitted Guests)
 INSERT INTO `check_ins` (`id`, `invitation_id`, `guest_id`, `event_id`, `gate_id`, `verified_by`, `qr_token_id`, `verification_method`, `attendee_count`, `checked_in_at`, `notes`, `created_at`, `updated_at`) VALUES
@@ -680,7 +606,7 @@ INSERT INTO `system_settings` (`id`, `key`, `value`, `description`, `created_at`
 (10, 'pdpa_compliance_mode', 'true', 'Strict adherence to Tanzania Personal Data Protection Act 2022', NOW(), NOW());
 
 -- 4.19 Initial Security Events Audit Log
-INSERT INTO `security_events` (`id`, `event_type`, `severity`, `user_id`, `organization_id`, `ip_address`, `user_agent`, `context`, `created_at`, `updated_at`) VALUES
+INSERT INTO `security_events` (`id`, `event_type`, `severity`, `user_id`, `ip_address`, `user_agent`, `context`, `created_at`, `updated_at`) VALUES
 (1, 'SYSTEM_INITIALIZATION', 'LOW', 1, 1, '127.0.0.1', 'MigrationRunner/1.0', '{"action":"Database seeded with hardened cryptographic schema and tables"}', NOW(), NOW()),
 (2, 'GATE_SCAN_SUCCESS', 'LOW', 3, 1, '197.250.201.10', 'LeulaEventsScanner/MobileBrowser', '{"guest":"Dr. Reginald Massawe","token_ref":"INV-REG-8821","gate":"VIP Gate 1"}', NOW() - INTERVAL 2 HOUR, NOW() - INTERVAL 2 HOUR),
 (3, 'GATE_SCAN_SUCCESS', 'LOW', 3, 1, '197.250.201.10', 'LeulaEventsScanner/MobileBrowser', '{"guest":"Hon. Amina Salum","token_ref":"INV-AMI-9943","gate":"VIP Gate 1"}', NOW() - INTERVAL 1 HOUR, NOW() - INTERVAL 1 HOUR);

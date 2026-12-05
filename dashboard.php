@@ -1,322 +1,271 @@
 <?php
-$pageTitle = 'Executive Dashboard';
+$pageTitle = 'Overview';
 $currentPage = 'dashboard';
 require_once __DIR__ . '/config/db.php';
 require_role(2);
 
+$user = auth_user();
 $userEvents = get_user_events();
-$selectedEventId = get_active_event_id() ?? 1;
-require_event_access($selectedEventId);
+$selectedEventId = (int)($_GET['event_id'] ?? get_active_event_id() ?? ($userEvents[0]['id'] ?? 0));
 
-$currentEvent = db_fetch_one("SELECT * FROM events WHERE id = ?", [$selectedEventId]);
+if ($selectedEventId > 0) {
+    require_event_access($selectedEventId);
+    $_SESSION['active_event_id'] = $selectedEventId;
+}
 
-// 1. Event-Specific Guest & Category Metrics
-$totalGuests = (int)(db_fetch_one("SELECT COUNT(*) as cnt FROM guests WHERE event_id = :id AND deleted_at IS NULL", ['id' => $selectedEventId])['cnt'] ?? 0);
+$currentEvent = $selectedEventId > 0
+    ? db_fetch_one("SELECT * FROM events WHERE id = :id", ['id' => $selectedEventId])
+    : null;
 
-$vvipGuests = (int)(db_fetch_one("
-    SELECT COUNT(*) as cnt FROM guests g 
-    JOIN guest_categories gc ON g.guest_category_id = gc.id 
-    WHERE g.event_id = :id AND gc.slug = 'vvip' AND g.deleted_at IS NULL
-", ['id' => $selectedEventId])['cnt'] ?? 0);
+require_once __DIR__ . '/api/dashboard_metrics.php';
+$metrics = $selectedEventId > 0
+    ? get_dashboard_metrics_data($selectedEventId, 'all')
+    : [
+        'kpis' => ['invited' => 0, 'checked_in' => 0, 'remaining' => 0, 'attendance_rate' => 0],
+        'timeline' => ['range' => 'all', 'bucket_minutes' => 30, 'buckets' => [], 'labels' => [], 'counts' => []],
+        'categories' => [],
+        'recent' => []
+    ];
 
-$vipGuests = (int)(db_fetch_one("
-    SELECT COUNT(*) as cnt FROM guests g 
-    JOIN guest_categories gc ON g.guest_category_id = gc.id 
-    WHERE g.event_id = :id AND gc.slug = 'vip' AND g.deleted_at IS NULL
-", ['id' => $selectedEventId])['cnt'] ?? 0);
+$kpis = $metrics['kpis'];
+$eventMetaParts = array_filter([
+    $currentEvent['title'] ?? '',
+    !empty($currentEvent['start_date']) ? date('M d, Y', strtotime($currentEvent['start_date'])) : '',
+    $currentEvent['venue_name'] ?? ''
+]);
+$eventMetaLine = !empty($eventMetaParts) ? implode(' · ', $eventMetaParts) : 'No active event selected';
 
-$regularGuests = (int)(db_fetch_one("
-    SELECT COUNT(*) as cnt FROM guests g 
-    JOIN guest_categories gc ON g.guest_category_id = gc.id 
-    WHERE g.event_id = :id AND gc.slug = 'regular' AND g.deleted_at IS NULL
-", ['id' => $selectedEventId])['cnt'] ?? 0);
-
-$otherGuests = max(0, $totalGuests - ($vvipGuests + $vipGuests + $regularGuests));
-
-// 2. Invitations & Check-ins
-$totalInvitations = (int)(db_fetch_one("SELECT COUNT(*) as cnt FROM invitations WHERE event_id = :id", ['id' => $selectedEventId])['cnt'] ?? 0);
-$totalCheckedIn = (int)(db_fetch_one("SELECT COUNT(*) as cnt FROM check_ins WHERE event_id = :id", ['id' => $selectedEventId])['cnt'] ?? 0);
-$remainingGuests = max(0, $totalGuests - $totalCheckedIn);
-
-// 3. RSVP Breakdown
-$acceptedRsvp = (int)(db_fetch_one("SELECT COUNT(*) as cnt FROM rsvp_records WHERE event_id = :id AND response = 'accepted'", ['id' => $selectedEventId])['cnt'] ?? 0);
-$declinedRsvp = (int)(db_fetch_one("SELECT COUNT(*) as cnt FROM rsvp_records WHERE event_id = :id AND response = 'declined'", ['id' => $selectedEventId])['cnt'] ?? 0);
-$pendingRsvp = max(0, $totalGuests - ($acceptedRsvp + $declinedRsvp));
-
-$attendanceRate = $totalGuests > 0 ? round(($totalCheckedIn / $totalGuests) * 100, 1) : 0;
-
-// 4. Attendance Breakdown by Category
-$categoryBreakdown = db_fetch_all("
-    SELECT gc.name, gc.color, COUNT(g.id) as guest_count,
-           COUNT(c.id) as checkin_count
-    FROM guest_categories gc
-    JOIN guests g ON g.guest_category_id = gc.id AND g.event_id = :eid AND g.deleted_at IS NULL
-    LEFT JOIN check_ins c ON c.guest_id = g.id AND c.event_id = :eid2
-    GROUP BY gc.id, gc.name, gc.color
-    ORDER BY guest_count DESC
-", ['eid' => $selectedEventId, 'eid2' => $selectedEventId]);
-
-// 5. Recent Gate Check-in Activities for This Event
-$recentCheckins = db_fetch_all("
-    SELECT c.*, g.full_name as guest_name, gc.name as category_name, gc.color as category_color,
-           e.title as event_title, gt.name as gate_name
-    FROM check_ins c
-    JOIN guests g ON c.guest_id = g.id
-    LEFT JOIN guest_categories gc ON g.guest_category_id = gc.id
-    JOIN events e ON c.event_id = e.id
-    LEFT JOIN gates gt ON c.gate_id = gt.id
-    WHERE c.event_id = :id
-    ORDER BY c.id DESC
-    LIMIT 8
-", ['id' => $selectedEventId]);
+// Donut geometry (r=58 => circumference = 364.42)
+$donutCirc = 364.4;
+$donutDash = round($donutCirc * ($kpis['attendance_rate'] / 100), 1);
 
 require_once __DIR__ . '/includes/header.php';
 ?>
 
-<!-- Page Header -->
-<div class="page-header" style="margin-bottom:20px;">
+<!-- 1. Header -->
+<div class="ds-header">
   <div>
-    <div style="display:flex;align-items:center;gap:12px;margin-bottom:6px;flex-wrap:wrap;">
-      <span class="badge badge-primary"><?= e($currentEvent['title'] ?? 'Event') ?></span>
-      <span style="font-size:0.8rem;color:var(--text-muted);">&bull; <?= date('M d, Y', strtotime($currentEvent['start_date'] ?? 'now')) ?> &bull; <?= e($currentEvent['venue_name'] ?? '') ?></span>
-      <?php if (!empty($userEvents)): ?>
-        <form method="GET" action="dashboard.php" style="margin:0;display:inline-flex;align-items:center;">
-          <div style="display:inline-flex;align-items:center;gap:6px;background:rgba(255,122,0,0.08);border:1px solid rgba(255,122,0,0.25);border-radius:8px;padding:2px 8px;">
-            <span style="font-size:0.72rem;font-weight:700;color:var(--brand-primary);text-transform:uppercase;letter-spacing:0.04em;">Switch Event:</span>
-            <select name="event_id" onchange="this.form.submit()" aria-label="Select Active Event" style="background:transparent;border:none;font-size:0.8rem;font-weight:600;color:var(--text-primary);cursor:pointer;outline:none;max-width:220px;text-overflow:ellipsis;">
-              <?php foreach ($userEvents as $ev): ?>
-                <option value="<?= $ev['id'] ?>" <?= ((int)$ev['id'] === (int)$selectedEventId) ? 'selected' : '' ?>>
-                  <?= e($ev['title']) ?>
-                </option>
-              <?php endforeach; ?>
-            </select>
-          </div>
-        </form>
-      <?php endif; ?>
-    </div>
-    <h1 class="page-title">Event Operations &amp; Verification Telemetry</h1>
-    <p class="page-subtitle">Real-time attendance velocity, RSVP responses, and access tier breakdown</p>
+    <h1 class="ds-title">Overview</h1>
+    <p class="ds-subtitle"><?= e($eventMetaLine) ?></p>
   </div>
-  <div class="page-actions">
-    <a href="scanner.php?event_id=<?= $selectedEventId ?>" class="btn btn-primary">
-      <?= svgIcon('qr', 16) ?> Launch Gate Scanner
-    </a>
-    <a href="designer.php?event_id=<?= $selectedEventId ?>" class="btn btn-secondary">
-      <?= svgIcon('palette', 16) ?> Card Studio
-    </a>
-    <a href="guests.php?event_id=<?= $selectedEventId ?>" class="btn btn-secondary">
-      <?= svgIcon('users', 16) ?> Guest Directory
-    </a>
-    <a href="reports.php?event_id=<?= $selectedEventId ?>" class="btn btn-secondary">
-      <?= svgIcon('chart', 16) ?> Detailed Reports
+  <div class="ds-header-actions">
+    <?= ui_event_switcher($userEvents, $selectedEventId, 'dashboard.php') ?>
+    <a href="scanner.php?event_id=<?= $selectedEventId ?>" class="ds-btn ds-btn-primary">
+      <?= svgIcon('qr', 17) ?> Open scanner
     </a>
   </div>
 </div>
 
-<!-- Primary Stats Grid (Event Scoped) -->
-<div class="stats-grid" style="margin-bottom:20px;">
-  <div class="stat-card">
-    <div class="stat-icon blue">
-      <?= svgIcon('users', 22) ?>
-    </div>
-    <div class="stat-info">
-      <div class="stat-value"><?= number_format($totalGuests) ?></div>
-      <div class="stat-label">Total Enrolled Guests</div>
-      <div style="font-size:0.75rem;color:var(--text-muted);margin-top:2px;">
-        VVIP: <strong><?= $vvipGuests ?></strong> &bull; VIP: <strong><?= $vipGuests ?></strong> &bull; Reg: <strong><?= $regularGuests ?></strong>
-      </div>
-    </div>
-  </div>
-
-  <div class="stat-card">
-    <div class="stat-icon green">
-      <?= svgIcon('check-circle', 22) ?>
-    </div>
-    <div class="stat-info">
-      <div class="stat-value"><?= number_format($totalCheckedIn) ?></div>
-      <div class="stat-label">Verified Check-ins</div>
-      <div style="font-size:0.75rem;color:var(--success);font-weight:700;margin-top:2px;">
-        <?= $attendanceRate ?>% Venue Turnout
-      </div>
-    </div>
-  </div>
-
-  <div class="stat-card">
-    <div class="stat-icon yellow">
-      <?= svgIcon('message', 22) ?>
-    </div>
-    <div class="stat-info">
-      <div class="stat-value"><?= number_format($acceptedRsvp) ?></div>
-      <div class="stat-label">Confirmed RSVP Attendance</div>
-      <div style="font-size:0.75rem;color:var(--text-muted);margin-top:2px;">
-        Declined: <strong><?= $declinedRsvp ?></strong> &bull; Pending: <strong><?= $pendingRsvp ?></strong>
-      </div>
-    </div>
-  </div>
-
-  <div class="stat-card">
-    <div class="stat-icon orange">
-      <?= svgIcon('ticket', 22) ?>
-    </div>
-    <div class="stat-info">
-      <div class="stat-value"><?= number_format($remainingGuests) ?></div>
-      <div class="stat-label">Remaining Expected</div>
-      <div style="font-size:0.75rem;color:var(--text-muted);margin-top:2px;">
-        Passes Issued: <strong><?= number_format($totalInvitations) ?></strong>
-      </div>
-    </div>
-  </div>
+<!-- 2. Four Equal KPI Cards -->
+<div class="ds-kpi-grid">
+  <?= ui_kpi_card('Invited', number_format($kpis['invited']), 'Registered guests') ?>
+  <?= ui_kpi_card('Checked in', number_format($kpis['checked_in']), 'Scanned at venue') ?>
+  <?= ui_kpi_card('Remaining', number_format($kpis['remaining']), 'Not arrived yet') ?>
+  <?= ui_kpi_card('Attendance', $kpis['attendance_rate'] . '%', 'Of invited guests') ?>
 </div>
 
-<!-- Category Breakdown & RSVP Telemetry Grid -->
-<div class="grid grid-dashboard" style="margin-bottom:24px;">
-  <!-- Attendance Breakdown by Category Table -->
-  <div class="card" style="margin-bottom:0;">
-    <div class="card-header" style="display:flex;justify-content:space-between;align-items:center;">
-      <div>
-        <h3 class="card-title">Category Ingress Telemetry</h3>
-        <p class="card-subtitle">Real-time attendance breakdown by security tier</p>
-      </div>
-      <span class="badge badge-success">ACTIVE EVENT</span>
-    </div>
-    <div class="table-responsive">
-      <table class="data-table">
-        <thead>
-          <tr>
-            <th>Security Category</th>
-            <th>Invited</th>
-            <th>Admitted</th>
-            <th>Turnout Rate</th>
-          </tr>
-        </thead>
-        <tbody>
-          <?php if (empty($categoryBreakdown)): ?>
-            <tr class="empty-row"><td colspan="4">No categorized attendees recorded yet.</td></tr>
-          <?php else: ?>
-            <?php foreach ($categoryBreakdown as $cat): 
-              $rate = $cat['guest_count'] > 0 ? round(($cat['checkin_count'] / $cat['guest_count']) * 100, 1) : 0;
-            ?>
-              <tr>
-                <td>
-                  <span class="badge" style="background:<?= e($cat['color'] ?: '#3b82f6') ?>18;color:<?= e($cat['color'] ?: '#3b82f6') ?>;border:1px solid <?= e($cat['color'] ?: '#3b82f6') ?>40;font-weight:700;">
-                    <?= e($cat['name']) ?>
-                  </span>
-                </td>
-                <td><strong><?= number_format($cat['guest_count']) ?></strong></td>
-                <td><strong style="color:var(--success);"><?= number_format($cat['checkin_count']) ?></strong></td>
-                <td>
-                  <div style="display:flex;align-items:center;gap:8px;">
-                    <div style="flex:1;max-width:90px;height:6px;background:var(--surface-3);border-radius:99px;overflow:hidden;">
-                      <div style="height:100%;background:<?= e($cat['color'] ?: '#FF7A00') ?>;width:<?= $rate ?>%;"></div>
-                    </div>
-                    <span style="font-size:0.8rem;font-weight:700;"><?= $rate ?>%</span>
-                  </div>
-                </td>
-              </tr>
-            <?php endforeach; ?>
-          <?php endif; ?>
-        </tbody>
-      </table>
-    </div>
-  </div>
+<!-- 3. Row 1: Check-ins over time (1.7fr) + Overall attendance (1fr) -->
+<div class="ds-charts-top">
+  <?php
+    $rangeToggle = '<div class="ds-segmented" id="timelineRangeToggle" role="group" aria-label="Time range">'
+      . '<button type="button" class="ds-seg-btn" data-range="1h">1h</button>'
+      . '<button type="button" class="ds-seg-btn" data-range="3h">3h</button>'
+      . '<button type="button" class="ds-seg-btn is-active" data-range="all">All</button>'
+      . '</div>';
+    $timelineBody = '<div id="timelineChartBox" class="ds-cbox"><div class="ds-chart-empty">No check-ins yet</div></div>';
+    echo ui_chart_card('Check-ins over time', $timelineBody, '', $rangeToggle);
 
-  <!-- RSVP Breakdown Donut -->
-  <div class="card" style="margin-bottom:0;">
-    <div class="card-header">
-      <div>
-        <h3 class="card-title">RSVP Distribution Ratio</h3>
-        <p class="card-subtitle">Confirmed vs Declined vs Pending for this event</p>
-      </div>
-    </div>
-    <div class="card-body" style="display:flex;flex-direction:column;align-items:center;justify-content:center;">
-      <div style="width:100%;max-width:210px;">
-        <canvas id="rsvpDonutChart"></canvas>
-      </div>
-      <div style="display:flex;gap:16px;margin-top:16px;flex-wrap:wrap;justify-content:center;">
-        <span style="font-size:0.8rem;color:var(--text-secondary);display:flex;align-items:center;gap:6px;">
-          <span style="width:10px;height:10px;border-radius:50%;background:#059669;display:inline-block"></span> Attending (<?= $acceptedRsvp ?>)
-        </span>
-        <span style="font-size:0.8rem;color:var(--text-secondary);display:flex;align-items:center;gap:6px;">
-          <span style="width:10px;height:10px;border-radius:50%;background:#D97706;display:inline-block"></span> Pending (<?= $pendingRsvp ?>)
-        </span>
-        <span style="font-size:0.8rem;color:var(--text-secondary);display:flex;align-items:center;gap:6px;">
-          <span style="width:10px;height:10px;border-radius:50%;background:#DC2626;display:inline-block"></span> Declined (<?= $declinedRsvp ?>)
-        </span>
-      </div>
-    </div>
-  </div>
+    if ($kpis['invited'] > 0) {
+        $donutArc = $kpis['attendance_rate'] > 0
+          ? '<circle cx="75" cy="75" r="58" fill="none" stroke="#F97316" stroke-width="10" stroke-linecap="round" class="ds-dn" stroke-dasharray="' . $donutDash . ' ' . $donutCirc . '" transform="rotate(-90 75 75)"/>'
+          : '';
+        $donutBody = '<div class="ds-donutwrap">'
+          . '<svg width="150" height="150" viewBox="0 0 150 150" role="img" aria-label="' . e($kpis['attendance_rate'] . ' percent attended') . '">'
+          . '<circle cx="75" cy="75" r="58" fill="none" stroke="var(--ds-grid-line)" stroke-width="10"/>'
+          . $donutArc
+          . '<text x="75" y="80" text-anchor="middle" style="fill:var(--ds-ink);font-size:28px;font-weight:650;font-variant-numeric:tabular-nums;">' . e($kpis['attendance_rate'] . '%') . '</text>'
+          . '<text x="75" y="98" text-anchor="middle" style="fill:var(--ds-ink-muted);font-size:11px;">checked in</text>'
+          . '</svg>'
+          . '<div class="ds-donut-legend-side">'
+          . '<div><span class="ds-dot ds-dot-accent" style="margin-right:8px;"></span><b>' . number_format($kpis['checked_in']) . '</b> checked in</div>'
+          . '<div><span class="ds-dot ds-dot-muted" style="margin-right:8px;"></span><b>' . number_format($kpis['remaining']) . '</b> remaining</div>'
+          . '</div>'
+          . '</div>';
+    } else {
+        $donutBody = '<div class="ds-chart-empty">No guests invited yet</div>';
+    }
+    echo ui_chart_card('Overall attendance', $donutBody);
+  ?>
 </div>
 
-<!-- Live Check-in Stream for This Event -->
-<div class="card">
-  <div class="card-header" style="display:flex;justify-content:space-between;align-items:center;">
-    <div>
-      <h3 class="card-title">Live Gate Admission Stream</h3>
-      <p class="card-subtitle">Real-time attendee arrivals for <?= e($currentEvent['title'] ?? 'this event') ?></p>
-    </div>
-    <a href="scanner.php?event_id=<?= $selectedEventId ?>" class="btn btn-secondary btn-sm">Open Scanner</a>
-  </div>
-  <div class="table-responsive">
-    <table class="data-table">
-      <thead>
-        <tr>
-          <th>Guest Name</th>
-          <th>Access Tier</th>
-          <th>Admission Gate</th>
-          <th>Attendee Count</th>
-          <th>Verification Time</th>
-          <th>Status</th>
-        </tr>
-      </thead>
-      <tbody>
-        <?php if (empty($recentCheckins)): ?>
-          <tr class="empty-row"><td colspan="6">No check-ins scanned for this event yet. Use the Gate Scanner to verify passes.</td></tr>
-        <?php else: ?>
-          <?php foreach ($recentCheckins as $chk): ?>
-            <tr>
-              <td><strong><?= e($chk['guest_name']) ?></strong></td>
-              <td>
-                <span class="badge" style="background:<?= e($chk['category_color'] ?: '#3b82f6') ?>18;color:<?= e($chk['category_color'] ?: '#3b82f6') ?>;border:1px solid <?= e($chk['category_color'] ?: '#3b82f6') ?>40;font-weight:700;">
-                  <?= e($chk['category_name'] ?: 'Regular') ?>
-                </span>
-              </td>
-              <td><?= e($chk['gate_name'] ?: 'Main Gate') ?></td>
-              <td><span class="badge badge-secondary"><?= $chk['attendee_count'] ?> person(s)</span></td>
-              <td style="font-size:0.82rem;color:var(--text-secondary);"><?= date('M d, Y H:i:s', strtotime($chk['checked_in_at'])) ?></td>
-              <td><span class="badge badge-success"><?= svgIcon('check', 12) ?> Admitted</span></td>
-            </tr>
-          <?php endforeach; ?>
-        <?php endif; ?>
-      </tbody>
-    </table>
-  </div>
+<!-- 4. Row 2: Attendance by category (slate bars) + Recent activity -->
+<div class="ds-charts-bottom">
+  <?php
+    if (!empty($metrics['categories'])) {
+        $barsHtml = '<div class="ds-bars">';
+        foreach ($metrics['categories'] as $cat) {
+            $pct = max(0, min(100, (int)($cat['pct'] ?? 0)));
+            $barsHtml .= '<div class="ds-bar-row">'
+              . '<span class="ds-bar-name" title="' . e($cat['name']) . '">' . e($cat['name']) . '</span>'
+              . '<div class="ds-bar-track"><div class="ds-bar-fill" style="width:' . $pct . '%"></div></div>'
+              . '<span class="ds-bar-val">' . number_format((int)$cat['admitted']) . ' / ' . number_format((int)$cat['invited']) . '</span>'
+              . '</div>';
+        }
+        $barsHtml .= '</div>';
+    } else {
+        $barsHtml = '<div class="ds-chart-empty">No guest categories yet</div>';
+    }
+    echo ui_chart_card('Attendance by category', $barsHtml);
+
+    if (empty($metrics['recent'])) {
+        $recentHtml = '<div class="ds-chart-empty">No recent check-ins yet</div>';
+    } else {
+        $rowsHtml = '';
+        foreach ($metrics['recent'] as $item) {
+            $dotClass = $item['is_duplicate'] ? 'ds-dot-danger' : 'ds-dot-success';
+            $metaLabel = $item['is_duplicate']
+                ? ('Already scanned · ' . $item['time_ago'])
+                : ($item['category'] . ' · ' . $item['time_ago']);
+            $metaStyle = $item['is_duplicate'] ? ' style="color:var(--ds-danger);"' : '';
+            $rowsHtml .= '<div class="ds-activity-row">'
+              . '<div class="ds-activity-left">'
+              . '<span class="ds-dot ' . $dotClass . '" aria-hidden="true"></span>'
+              . '<span class="ds-activity-name">' . e($item['guest_name']) . '</span>'
+              . '</div>'
+              . '<div class="ds-activity-right"' . $metaStyle . '>' . e($metaLabel) . '</div>'
+              . '</div>';
+        }
+        $recentHtml = '<div class="ds-activity-list">' . $rowsHtml . '</div>';
+    }
+    $viewAllLink = '<a href="attendance.php?event_id=' . $selectedEventId . '" class="ds-link">View all</a>';
+    echo ui_chart_card('Recent activity', $recentHtml, '', $viewAllLink);
+  ?>
 </div>
 
 <script>
-document.addEventListener('DOMContentLoaded', () => {
-  // RSVP Donut Chart
-  const rsvpCtx = document.getElementById('rsvpDonutChart');
-  if (rsvpCtx) {
-    new Chart(rsvpCtx, {
-      type: 'doughnut',
-      data: {
-        labels: ['Attending', 'Pending', 'Declined'],
-        datasets: [{
-          data: [<?= $acceptedRsvp ?>, <?= $pendingRsvp ?>, <?= $declinedRsvp ?>],
-          backgroundColor: ['#059669', '#D97706', '#DC2626'],
-          borderWidth: 0
-        }]
-      },
-      options: {
-        cutout: '72%',
-        responsive: true,
-        plugins: {
-          legend: { display: false }
+(function () {
+  const EVENT_ID = <?= (int)$selectedEventId ?>;
+  const INITIAL = <?= json_encode($metrics, JSON_UNESCAPED_UNICODE) ?>;
+
+  function drawTimeline(tl) {
+    const box = document.getElementById('timelineChartBox');
+    if (!box) return;
+
+    const buckets = (tl && Array.isArray(tl.buckets)) ? tl.buckets : [];
+    const n = buckets.length;
+    const totalCount = buckets.reduce((sum, b) => sum + (Number(b.count) || 0), 0);
+
+    if (!n || totalCount === 0) {
+      box.innerHTML = '<div class="ds-chart-empty">No check-ins yet</div>';
+      return;
+    }
+
+    const counts = buckets.map((b) => Number(b.count) || 0);
+    const maxVal = Math.max.apply(null, counts);
+    const top = Math.max(4, Math.ceil(maxVal / 4) * 4);
+    const X0 = 44, X1 = 630, Y0 = 20, Y1 = 180;
+    const W = (X1 - X0) / n;
+    const H = Y1 - Y0;
+    const nonZeroCount = counts.filter((c) => c > 0).length;
+    const useBars = nonZeroCount < 8;
+
+    const cx = (i) => X0 + W * i + W / 2;
+    const cy = (val) => Y1 - (H * val) / top;
+
+    let svg = '<svg class="ds-chart-svg" viewBox="0 0 640 226" role="img" aria-label="Check-ins over time">'
+      + '<defs>'
+      + '<linearGradient id="dsAreaGrad" x1="0" y1="0" x2="0" y2="1">'
+      + '<stop offset="0" stop-color="#F97316" stop-opacity=".18"/>'
+      + '<stop offset="1" stop-color="#F97316" stop-opacity="0"/>'
+      + '</linearGradient>'
+      + '<linearGradient id="dsBarGrad" x1="0" y1="0" x2="0" y2="1">'
+      + '<stop offset="0" stop-color="#FB923C"/>'
+      + '<stop offset="1" stop-color="#F97316"/>'
+      + '</linearGradient>'
+      + '</defs>';
+
+    // 4 horizontal gridlines with integer Y-axis labels starting at 0
+    for (let t = 0; t <= 4; t++) {
+      const yy = Y1 - (H * t) / 4;
+      const tickVal = Math.round((top * t) / 4);
+      svg += `<line x1="${X0}" y1="${yy}" x2="${X1}" y2="${yy}" stroke="var(--ds-grid-line)"/>`
+           + `<text x="${X0 - 10}" y="${yy + 4}" text-anchor="end">${tickVal}</text>`;
+    }
+
+    if (useBars) {
+      counts.forEach((c, i) => {
+        if (!c) return;
+        const bw = Math.min(52, W * 0.5);
+        const h = (H * c) / top;
+        const xPos = cx(i) - bw / 2;
+        const yPos = Y1 - h;
+        svg += `<rect x="${xPos.toFixed(1)}" y="${yPos.toFixed(1)}" width="${bw.toFixed(1)}" height="${h.toFixed(1)}" rx="6" fill="url(#dsBarGrad)"/>`
+             + `<text x="${cx(i).toFixed(1)}" y="${(yPos - 7).toFixed(1)}" text-anchor="middle" style="fill:var(--ds-ink);font-weight:600">${c}</text>`;
+      });
+    } else {
+      let dPath = `M${cx(0).toFixed(1)} ${cy(counts[0]).toFixed(1)}`;
+      for (let i = 1; i < n; i++) {
+        const mx = ((cx(i - 1) + cx(i)) / 2).toFixed(1);
+        dPath += ` C${mx} ${cy(counts[i - 1]).toFixed(1)} ${mx} ${cy(counts[i]).toFixed(1)} ${cx(i).toFixed(1)} ${cy(counts[i]).toFixed(1)}`;
+      }
+      svg += `<path class="ds-af" d="${dPath} L${cx(n - 1).toFixed(1)} ${Y1} L${cx(0).toFixed(1)} ${Y1}Z" fill="url(#dsAreaGrad)"/>`
+           + `<path class="ds-ln" pathLength="1" d="${dPath}" fill="none" stroke="#F97316" stroke-width="2" stroke-linecap="round"/>`;
+    }
+
+    // Evenly spaced X-axis time labels
+    const step = Math.max(1, Math.ceil(n / 6));
+    for (let j = 0; j < n; j += step) {
+      svg += `<text x="${cx(j).toFixed(1)}" y="206" text-anchor="middle">${buckets[j].start_label}</text>`;
+    }
+
+    // Invisible hover/tap hit targets per bucket
+    for (let q = 0; q < n; q++) {
+      svg += `<rect class="ds-hit" data-idx="${q}" x="${(X0 + W * q).toFixed(1)}" y="${Y0}" width="${W.toFixed(1)}" height="${H + 10}" fill="transparent"/>`;
+    }
+
+    svg += '</svg><div class="ds-tip" id="timelineTooltip"></div>';
+    box.innerHTML = svg;
+
+    const tip = document.getElementById('timelineTooltip');
+    box.querySelectorAll('.ds-hit').forEach((rect) => {
+      function showTip() {
+        const idx = parseInt(rect.getAttribute('data-idx'), 10);
+        const b = buckets[idx];
+        if (!b || !tip) return;
+        const c = Number(b.count) || 0;
+        tip.textContent = `${b.start_label} to ${b.end_label} · ${c} ${c === 1 ? 'check-in' : 'check-ins'}`;
+        const pct = Math.min(86, Math.max(14, (cx(idx) / 640) * 100));
+        tip.style.left = pct + '%';
+        tip.style.opacity = '1';
+      }
+      rect.addEventListener('mouseenter', showTip);
+      rect.addEventListener('click', showTip);
+      rect.addEventListener('mouseleave', () => { if (tip) tip.style.opacity = '0'; });
+    });
+  }
+
+  drawTimeline(INITIAL.timeline);
+
+  // 1h / 3h / All segmented toggle fetches real buckets and redraws
+  const toggle = document.getElementById('timelineRangeToggle');
+  if (toggle) {
+    toggle.addEventListener('click', async (e) => {
+      const btn = e.target.closest('[data-range]');
+      if (!btn || !EVENT_ID) return;
+      const range = btn.getAttribute('data-range');
+      toggle.querySelectorAll('.ds-seg-btn').forEach((b) => b.classList.toggle('is-active', b === btn));
+      try {
+        const res = await fetch(`api/dashboard_metrics.php?event_id=${encodeURIComponent(EVENT_ID)}&range=${encodeURIComponent(range)}`);
+        const json = await res.json();
+        if (json && json.success && json.data) {
+          drawTimeline(json.data.timeline);
         }
+      } catch (err) {
+        console.error('Failed to load timeline metrics:', err);
       }
     });
   }
-});
+})();
 </script>
 
 <?php require_once __DIR__ . '/includes/footer.php'; ?>

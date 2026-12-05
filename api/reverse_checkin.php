@@ -75,8 +75,7 @@ try {
         'CHECKIN_REVERSAL',
         'REVERSE_ADMISSION',
         $auditDesc,
-        $officerId,
-        $user['organization_id'] ?? 1
+        $officerId
     );
 
     // 2. Remove the check-in record so the gate scanner will accept the pass again

@@ -5,13 +5,33 @@
 
 document.addEventListener('DOMContentLoaded', () => {
 
-  // 1. Sidebar Management (Desktop Collapse & Mobile Drawer)
+  // 1. Sidebar Management (Desktop Collapse, Tablet Rail Expand & Mobile Drawer)
   const sidebar = document.getElementById('sidebar');
   const overlay = document.getElementById('sidebarOverlay');
-  const toggleBtn = document.getElementById('sidebarToggle');
+  const mobileToggleBtn = document.getElementById('sidebarToggle');
+  const collapseBtn = document.getElementById('sidebarCollapseBtn');
 
-  function isMobile() {
-    return window.innerWidth <= 1024;
+  function isMobileViewport() {
+    return window.innerWidth < 768;
+  }
+
+  function isTabletViewport() {
+    return window.innerWidth >= 768 && window.innerWidth < 1024;
+  }
+
+  function syncSidebarAria() {
+    if (!sidebar) return;
+    if (collapseBtn) {
+      const expanded = isTabletViewport()
+        ? sidebar.classList.contains('open')
+        : !sidebar.classList.contains('collapsed');
+      collapseBtn.setAttribute('aria-expanded', expanded ? 'true' : 'false');
+      collapseBtn.setAttribute('title', expanded ? 'Collapse sidebar' : 'Expand sidebar');
+      collapseBtn.setAttribute('aria-label', expanded ? 'Collapse sidebar' : 'Expand sidebar');
+    }
+    if (mobileToggleBtn) {
+      mobileToggleBtn.setAttribute('aria-expanded', sidebar.classList.contains('open') ? 'true' : 'false');
+    }
   }
 
   function openSidebarDrawer() {
@@ -19,64 +39,140 @@ document.addEventListener('DOMContentLoaded', () => {
     sidebar.classList.add('open');
     if (overlay) overlay.classList.add('open');
     document.body.style.overflow = 'hidden';
+    syncSidebarAria();
+    const firstNav = sidebar.querySelector('.nav-link, .sidebar-logo-link');
+    if (firstNav) setTimeout(() => firstNav.focus(), 40);
   }
 
-  function closeSidebarDrawer() {
+  function closeSidebarDrawer(restoreFocus = false) {
     if (!sidebar) return;
+    const wasOpen = sidebar.classList.contains('open');
     sidebar.classList.remove('open');
     if (overlay) overlay.classList.remove('open');
-    document.body.style.overflow = '';
+    if (!document.querySelector('.modal-backdrop.open, .modal-backdrop.active')) {
+      document.body.style.overflow = '';
+    }
+    syncSidebarAria();
+    if (restoreFocus && wasOpen && isMobileViewport() && mobileToggleBtn) {
+      setTimeout(() => mobileToggleBtn.focus(), 20);
+    }
   }
 
   function toggleSidebar() {
-    if (isMobile()) {
+    if (!sidebar) return;
+    if (isMobileViewport() || isTabletViewport()) {
       sidebar.classList.contains('open') ? closeSidebarDrawer() : openSidebarDrawer();
     } else {
       const isCollapsed = sidebar.classList.toggle('collapsed');
       try {
         localStorage.setItem('leula_sidebar_collapsed', isCollapsed ? '1' : '0');
       } catch (e) {}
+      syncSidebarAria();
     }
   }
 
-  if (toggleBtn) {
-    toggleBtn.addEventListener('click', (e) => {
+  if (mobileToggleBtn) {
+    mobileToggleBtn.addEventListener('click', (e) => {
+      e.stopPropagation();
+      toggleSidebar();
+    });
+  }
+
+  if (collapseBtn) {
+    collapseBtn.addEventListener('click', (e) => {
       e.stopPropagation();
       toggleSidebar();
     });
   }
 
   if (overlay) {
-    overlay.addEventListener('click', closeSidebarDrawer);
+    overlay.addEventListener('click', () => closeSidebarDrawer(true));
+  }
+
+  // Close mobile drawer when a navigation link is clicked
+  if (sidebar) {
+    sidebar.querySelectorAll('.nav-link').forEach((link) => {
+      link.addEventListener('click', () => {
+        if (isMobileViewport() && sidebar.classList.contains('open')) {
+          closeSidebarDrawer(false);
+        }
+      });
+    });
   }
 
   // Restore collapsed sidebar on desktop
   try {
-    if (localStorage.getItem('leula_sidebar_collapsed') === '1' && window.innerWidth > 1024) {
+    if (localStorage.getItem('leula_sidebar_collapsed') === '1' && window.innerWidth >= 1024) {
       sidebar?.classList.add('collapsed');
     }
   } catch (e) {}
+  syncSidebarAria();
 
-  // 2. Modals System (Neilos Standard)
+  // 2. Modals System (Focus management, focus trap, Escape close, restore trigger focus)
+  let activeModalBackdrop = null;
+  let lastModalTrigger = null;
+
+  function getFocusableElements(container) {
+    if (!container) return [];
+    return Array.from(container.querySelectorAll(
+      'a[href], button:not([disabled]), input:not([disabled]):not([type="hidden"]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])'
+    )).filter((el) => el.offsetParent !== null && !el.closest('[style*="display: none"]'));
+  }
+
+  // Hoist all modals to document.body so they always sit above sidebar and floating controls
+  document.querySelectorAll('.modal-backdrop').forEach((bd) => {
+    if (bd.parentElement !== document.body) {
+      document.body.appendChild(bd);
+    }
+  });
+
+  function openModal(backdrop, triggerEl) {
+    if (!backdrop) return;
+    if (backdrop.parentElement !== document.body) {
+      document.body.appendChild(backdrop);
+    }
+    lastModalTrigger = triggerEl || document.activeElement;
+    activeModalBackdrop = backdrop;
+    backdrop.classList.add('open');
+    document.body.style.overflow = 'hidden';
+
+    const modalCard = backdrop.querySelector('.modal') || backdrop;
+    const focusables = getFocusableElements(modalCard);
+    const firstField = modalCard.querySelector('input:not([type="hidden"]):not([disabled]), select:not([disabled]), textarea:not([disabled])');
+    const targetFocus = firstField || focusables[0];
+    if (targetFocus) {
+      setTimeout(() => targetFocus.focus(), 40);
+    }
+  }
+
+  function closeModal(backdrop) {
+    if (!backdrop) return;
+    backdrop.classList.remove('open', 'active');
+    if (activeModalBackdrop === backdrop) activeModalBackdrop = null;
+    if (!document.querySelector('.modal-backdrop.open, .modal-backdrop.active')) {
+      document.body.style.overflow = '';
+    }
+    if (lastModalTrigger && typeof lastModalTrigger.focus === 'function') {
+      const trig = lastModalTrigger;
+      lastModalTrigger = null;
+      setTimeout(() => trig.focus(), 20);
+    }
+  }
+
+  window.openPortalModal = openModal;
+  window.closePortalModal = closeModal;
+
   document.querySelectorAll('[data-modal-open]').forEach(btn => {
     btn.addEventListener('click', () => {
       const modalId = btn.dataset.modalOpen;
       const targetModal = document.getElementById(modalId);
-      if (targetModal) {
-        targetModal.classList.add('open');
-        document.body.style.overflow = 'hidden';
-      }
+      if (targetModal) openModal(targetModal, btn);
     });
   });
 
-  function closeModal(backdrop) {
-    backdrop?.classList.remove('open');
-    document.body.style.overflow = '';
-  }
-
   document.querySelectorAll('[data-modal-close], .modal-backdrop').forEach(el => {
     el.addEventListener('click', (e) => {
-      if (e.target === el) {
+      if (e.target === el || el.hasAttribute('data-modal-close')) {
         closeModal(el.closest('.modal-backdrop') || el);
       }
     });
@@ -87,9 +183,41 @@ document.addEventListener('DOMContentLoaded', () => {
   });
 
   document.addEventListener('keydown', (e) => {
+    const openBackdrop = document.querySelector('.modal-backdrop.open, .modal-backdrop.active');
     if (e.key === 'Escape') {
-      document.querySelectorAll('.modal-backdrop.open').forEach(bd => closeModal(bd));
-      if (sidebar?.classList.contains('open')) closeSidebarDrawer();
+      if (openBackdrop) {
+        e.preventDefault();
+        closeModal(openBackdrop);
+        return;
+      }
+      if (sidebar?.classList.contains('open')) {
+        e.preventDefault();
+        closeSidebarDrawer(true);
+      }
+      return;
+    }
+
+    // Focus trap inside open modal or mobile drawer
+    if (e.key === 'Tab') {
+      const trapRoot = openBackdrop
+        ? (openBackdrop.querySelector('.modal') || openBackdrop)
+        : (isMobileViewport() && sidebar?.classList.contains('open') ? sidebar : null);
+      if (!trapRoot) return;
+      const focusables = getFocusableElements(trapRoot);
+      if (!focusables.length) return;
+      const first = focusables[0];
+      const last = focusables[focusables.length - 1];
+      if (e.shiftKey) {
+        if (document.activeElement === first || !trapRoot.contains(document.activeElement)) {
+          e.preventDefault();
+          last.focus();
+        }
+      } else {
+        if (document.activeElement === last || !trapRoot.contains(document.activeElement)) {
+          e.preventDefault();
+          first.focus();
+        }
+      }
     }
   });
 
@@ -204,27 +332,12 @@ window.copyToClipboard = function(text, label = 'Copied!') {
   showToast(label, 'success');
 };
 
-// 8. Toast Notification Helper
+// 8. Unified Toast Notification Helper (delegates to window.Toast to prevent duplicates)
 window.showToast = function(message, type = 'success') {
-  let toastContainer = document.getElementById('toastContainer');
-  if (!toastContainer) {
-    toastContainer = document.createElement('div');
-    toastContainer.id = 'toastContainer';
-    toastContainer.style.cssText = 'position:fixed;bottom:24px;right:24px;z-index:9999;display:flex;flex-direction:column;gap:10px;pointer-events:none;';
-    document.body.appendChild(toastContainer);
+  if (!message) return;
+  if (window.Toast && typeof window.Toast.show === 'function') {
+    const normalized = (type === 'danger' || type === 'error') ? 'error' : (type === 'warning' ? 'warning' : (type === 'info' ? 'info' : 'success'));
+    window.Toast.show(message, normalized);
   }
-
-  const toast = document.createElement('div');
-  const bg = type === 'success' ? '#059669' : '#DC2626';
-  toast.style.cssText = `background:${bg};color:#fff;padding:12px 20px;border-radius:10px;box-shadow:0 8px 24px rgba(0,0,0,0.18);font-size:0.875rem;font-weight:600;display:flex;align-items:center;gap:10px;animation:fadeUp 0.3s ease;pointer-events:all;`;
-  toast.innerHTML = `<span>${message}</span>`;
-  toastContainer.appendChild(toast);
-
-  setTimeout(() => {
-    toast.style.transition = 'all 0.3s ease';
-    toast.style.opacity = '0';
-    toast.style.transform = 'translateY(10px)';
-    setTimeout(() => toast.remove(), 300);
-  }, 3500);
 };
 

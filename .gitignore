@@ -1,7 +1,17 @@
 # PHP Sessions and Runtime Storage
 storage/sessions/*
 !storage/sessions/.gitkeep
+storage/logs/*
+!storage/logs/.gitkeep
+storage/rate_limits/*
+storage/.app_secret
 storage/*.sqlite
+uploads/invitations/*
+
+# Environment and sensitive credentials
+.env
+.env.*
+config/env.php
 
 # Local SQLite databases
 *.sqlite

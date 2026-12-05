@@ -9,8 +9,7 @@ $pass = db_fetch_one("
            g.id as guest_id, g.full_name as guest_name, g.permitted_attendees,
            gc.name as category_name, gc.color as category_color,
            e.id as event_id, e.title as event_title, e.start_date, e.start_time, e.end_time,
-           e.venue_name, e.venue_address, e.google_maps_link, e.description,
-           (SELECT response FROM rsvp_records WHERE invitation_id = i.id ORDER BY id DESC LIMIT 1) as rsvp_response
+           e.venue_name, e.venue_address, e.google_maps_link, e.description
     FROM qr_tokens qt
     JOIN invitations i ON qt.invitation_id = i.id
     JOIN guests g ON i.guest_id = g.id
@@ -22,22 +21,118 @@ $pass = db_fetch_one("
 
 // Handle iCalendar (.ics) download
 if (isset($_GET['download']) && $_GET['download'] === 'ics' && $pass) {
+    while (ob_get_level() > 0) {
+        ob_end_clean();
+    }
+    $icsEsc = static function (?string $v): string {
+        $s = str_replace('\\', '\\\\', (string)$v);
+        $s = str_replace(["\r\n", "\r", "\n"], '\\n', $s);
+        $s = str_replace([',', ';'], ['\\,', '\\;'], $s);
+        return $s;
+    };
+    $startDateStr = trim((string)($pass['start_date'] ?? date('Y-m-d')));
+    $endDateStr = trim((string)($pass['end_date'] ?? '')) ?: $startDateStr;
+    $startTimeStr = trim((string)($pass['start_time'] ?? '18:00')) ?: '18:00';
+    $endTimeStr = trim((string)($pass['end_time'] ?? '23:30')) ?: '23:30';
+    $dtStart = date('Ymd\THis', strtotime($startDateStr . ' ' . $startTimeStr));
+    $dtEnd = date('Ymd\THis', strtotime($endDateStr . ' ' . $endTimeStr));
+    $passLink = rtrim(APP_URL, '/') . '/pass.php?token=' . rawurlencode((string)$pass['token']);
+
     header('Content-Type: text/calendar; charset=utf-8');
     header('Content-Disposition: attachment; filename="invitation.ics"');
-    $dtStart = date('Ymd\THis', strtotime($pass['start_date'] . ' ' . $pass['start_time']));
-    $dtEnd = date('Ymd\THis', strtotime($pass['start_date'] . ' ' . ($pass['end_time'] ?: '23:30')));
+    header('Cache-Control: no-store, no-cache, must-revalidate');
     echo "BEGIN:VCALENDAR\r\nVERSION:2.0\r\nPRODID:-//Leula Events//Digital Pass//EN\r\n";
     echo "BEGIN:VEVENT\r\n";
-    echo "UID:" . $pass['reference_code'] . "@leulaevents.com\r\n";
-    echo "DTSTAMP:" . date('Ymd\THis\Z') . "\r\n";
+    echo "UID:" . preg_replace('/[^A-Za-z0-9._\-]/', '', (string)$pass['reference_code']) . "@leulaevents.com\r\n";
+    echo "DTSTAMP:" . gmdate('Ymd\THis\Z') . "\r\n";
     echo "DTSTART:{$dtStart}\r\n";
     echo "DTEND:{$dtEnd}\r\n";
-    echo "SUMMARY:" . $pass['event_title'] . "\r\n";
-    echo "LOCATION:" . $pass['venue_name'] . "\r\n";
-    echo "DESCRIPTION:Your personalized VIP invitation pass: " . APP_URL . "/pass.php?token=" . $pass['token'] . "\r\n";
+    echo "SUMMARY:" . $icsEsc($pass['event_title'] ?? 'Event Invitation') . "\r\n";
+    echo "LOCATION:" . $icsEsc(trim(($pass['venue_name'] ?? '') . (!empty($pass['venue_address']) ? ', ' . $pass['venue_address'] : ''))) . "\r\n";
+    echo "DESCRIPTION:" . $icsEsc("Digital entry pass for " . ($pass['guest_name'] ?? 'Guest') . ": " . $passLink) . "\r\n";
     echo "END:VEVENT\r\n";
     echo "END:VCALENDAR\r\n";
     exit;
+}
+
+// Check if this event has a saved Invitation Studio template (invitation_sites)
+if ($pass) {
+    try {
+        $studioSite = db_fetch_one("SELECT * FROM invitation_sites WHERE event_id = :eid ORDER BY updated_at DESC, id DESC LIMIT 1", ['eid' => $pass['event_id']]);
+    } catch (Throwable $t) {
+        $studioSite = null;
+    }
+    if ($studioSite && !empty($studioSite['template_id'])) {
+        $studioTplId = $studioSite['template_id'];
+        $studioRawJson = !empty($studioSite['content']) ? $studioSite['content'] : ($studioSite['published_content'] ?? '{}');
+        $studioContent = json_decode($studioRawJson ?: '{}', true) ?: [];
+        $passQrUrl = APP_URL . '/pass.php?token=' . rawurlencode($pass['token'] ?: $pass['reference_code']);
+        $pageTitleStr = $studioContent['sections']['basic']['eventTitle'] ?? ($pass['event_title'] ?? 'Digital Pass');
+        ?>
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title><?= e($pageTitleStr) ?> &bull; <?= e($pass['guest_name']) ?></title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Allura&family=Bebas+Neue&family=Cinzel:wght@400;600;700&family=Cormorant+Garamond:ital,wght@0,400;0,500;0,600;1,400&family=DM+Serif+Display:ital@0;1&family=Great+Vibes&family=Inter:wght@300;400;500;600&family=Italiana&family=Jost:wght@300;400;500&family=Josefin+Sans:wght@300;400;600&family=Lato:wght@300;400;700&family=Libre+Baskerville:ital,wght@0,400;0,700;1,400&family=Marcellus&family=Montserrat:wght@300;400;500;600&family=Pinyon+Script&family=Playfair+Display:ital,wght@0,400;0,600;1,400&family=Poppins:wght@300;400;500;600&family=Raleway:wght@300;400;500;600&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="assets/css/invite_templates.css?v=<?= time() ?>">
+  <style>
+    body { margin: 0; background: #111116; min-height: 100vh; font-family: 'Inter', system-ui, sans-serif; }
+    .pass-action-bar { max-width: 680px; margin: 0 auto; padding: 12px 16px; display: flex; justify-content: space-between; align-items: center; gap: 10px; flex-wrap: wrap; }
+    .pass-action-btn { display: inline-flex; align-items: center; gap: 6px; padding: 8px 14px; border-radius: 999px; border: 1px solid #2E2E3A; background: #1A1A22; color: #F4F4F5; font-size: 0.78rem; font-weight: 600; text-decoration: none; cursor: pointer; }
+    .pass-action-btn:hover { background: #272733; }
+    @media print { .pass-action-bar, .ie-music, .ie-envelope { display: none !important; } body { background: #FFFFFF; } }
+  </style>
+</head>
+<body>
+  <div class="pass-action-bar">
+    <span style="color:#A1A1AA;font-size:0.78rem;">Digital Pass &bull; <strong style="color:#F4F4F5;"><?= e($pass['reference_code']) ?></strong></span>
+    <div style="display:flex;gap:8px;flex-wrap:wrap;">
+      <a class="pass-action-btn" href="pass.php?token=<?= urlencode($token) ?>&download=ics">📅 Add to Calendar</a>
+      <button type="button" class="pass-action-btn" onclick="window.print()">🖨️ Print / Save PDF</button>
+    </div>
+  </div>
+  <div id="studioDigitalPassMount"></div>
+  <script src="assets/js/qrcode.min.js"></script>
+  <script src="assets/js/invite_engine.js?v=<?= time() ?>"></script>
+  <script>
+  (function () {
+    var cfg = <?= json_encode([
+        'templateId' => $studioTplId,
+        'content' => $studioContent,
+        'guest' => [
+            'name' => $pass['guest_name'],
+            'token' => $pass['token'] ?: $pass['reference_code'],
+            'ref' => $pass['reference_code'],
+            'category' => $pass['category_name'] ?: 'Guest',
+            'permitted' => (int)($pass['permitted_attendees'] ?? 1)
+        ],
+        'passUrl' => $passQrUrl,
+        'slug' => $studioSite['slug'] ?? '',
+    ], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES) ?>;
+    var root = document.getElementById('studioDigitalPassMount');
+    root.innerHTML = InviteEngine.render(cfg.content, cfg.templateId, {
+      mode: 'live',
+      guest: cfg.guest,
+      passUrl: cfg.passUrl
+    });
+    InviteEngine.mount(root, {
+      mode: 'live',
+      content: cfg.content,
+      slug: cfg.slug,
+      guestToken: cfg.guest.token,
+      api: 'api/invite_site.php'
+    });
+  })();
+  </script>
+</body>
+</html>
+        <?php
+        exit;
+    }
 }
 
 // Fetch event-specific custom design from Canva Studio if saved
@@ -98,19 +193,24 @@ $badgeText = !empty($designConfig['badge']) ? $designConfig['badge'] : (!empty($
 $quoteText = $designConfig['quote'] ?? 'Honored to request the pleasure of your company';
 $footerNote = $designConfig['footer'] ?? 'Black Tie Required • Non-Transferable Digital QR Ticket';
 
-// Top Card Cover Photo 5-Layout Configuration
+// Cover Photo 6-Layout & Transparent Section Background Configuration
 $coverImgData = $designConfig['coverImgData'] ?? null;
 $coverLayout = $designConfig['coverLayout'] ?? 'top';
 $coverHeight = (int)($designConfig['coverHeight'] ?? 190);
 $coverPositionY = (int)($designConfig['coverPositionY'] ?? 50);
 $coverPositionX = (int)($designConfig['coverPositionX'] ?? 50);
 $coverScale = (int)($designConfig['coverScale'] ?? 100);
-$coverOverlay = (int)($designConfig['coverOverlay'] ?? 40);
+$coverOverlay = (int)($designConfig['coverOverlay'] ?? 0);
+$coverOverlayColor = $designConfig['coverOverlayColor'] ?? '#000000';
 $coverCropFit = $designConfig['coverCropFit'] ?? 'cover';
 $coverBrightness = (int)($designConfig['coverBrightness'] ?? 100);
 $coverContrast = (int)($designConfig['coverContrast'] ?? 100);
 $coverOpacity = (int)($designConfig['coverOpacity'] ?? 100);
-$coverTextContrast = $designConfig['coverTextContrast'] ?? 'glass';
+$coverTextContrast = $designConfig['coverTextContrast'] ?? 'none';
+$coverTextShadow = $designConfig['coverTextShadow'] ?? 'none';
+$coverTextOutline = $designConfig['coverTextOutline'] ?? 'none';
+$coverTextColor = $designConfig['coverTextColor'] ?? '';
+$sectionBackgrounds = is_array($designConfig['sectionBackgrounds'] ?? null) ? $designConfig['sectionBackgrounds'] : [];
 $coverHalfSide = $designConfig['coverHalfSide'] ?? 'left';
 $coverHalfRatio = (int)($designConfig['coverHalfRatio'] ?? 50);
 $coverCustomX = (float)($designConfig['coverCustomX'] ?? 50);
@@ -118,7 +218,7 @@ $coverCustomY = (float)($designConfig['coverCustomY'] ?? 35);
 $coverCustomW = (int)($designConfig['coverCustomW'] ?? 240);
 $coverCustomH = (int)($designConfig['coverCustomH'] ?? 180);
 $coverCustomRotation = (int)($designConfig['coverCustomRotation'] ?? 0);
-$headerStyle = $designConfig['headerStyle'] ?? 'split';
+$headerStyle = $designConfig['headerStyle'] ?? 'unified';
 $showArtwork = !isset($designConfig['showArtwork']) || !empty($designConfig['showArtwork']);
 $artworkOpacity = (int)($designConfig['artworkOpacity'] ?? 100);
 $decorativeArtwork = $designConfig['decorativeArtwork'] ?? '';
@@ -138,13 +238,19 @@ $dressCodeColor = $designConfig['dressCodeColor'] ?? $accentColor;
 $hostNames = $designConfig['hostNames'] ?? '';
 $celebrantName = $designConfig['celebrantName'] ?? '';
 $guestOfHonour = $designConfig['guestOfHonour'] ?? '';
-$rsvpText = $designConfig['rsvp'] ?? '';
 $contactInfo = $designConfig['contactInfo'] ?? '';
 $additionalInstructions = $designConfig['additionalInstructions'] ?? '';
 $eventWebsite = $designConfig['eventWebsite'] ?? '';
 $socialMedia = $designConfig['socialMedia'] ?? '';
 $guestCatLabel = !empty($pass['category_name']) ? strtoupper($pass['category_name']) : ($designConfig['guestCategory'] ?? 'VIP');
 $showQrCategoryLabel = ($designConfig['showQrCategoryLabel'] ?? true) !== false;
+$customSections = is_array($designConfig['customSections'] ?? null) ? $designConfig['customSections'] : [];
+$contentPadding = is_array($designConfig['contentPadding'] ?? null) ? $designConfig['contentPadding'] : ['top' => 28, 'right' => 24, 'bottom' => 20, 'left' => 24];
+$layoutMode = $designConfig['layoutMode'] ?? 'auto';
+$padTop = max(14, (int)($contentPadding['top'] ?? 28));
+$padRight = max(18, (int)($contentPadding['right'] ?? 24));
+$padBottom = max(14, (int)($contentPadding['bottom'] ?? 20));
+$padLeft = max(18, (int)($contentPadding['left'] ?? 24));
 
 // Check if dark surface
 $isDark = false;
@@ -330,14 +436,14 @@ if (str_starts_with($bodyBg, '#') && strlen($bodyBg) === 7) {
     .badge-pill-custom {
       display: inline-block;
       padding: 4px 14px;
-      background: rgba(255,255,255,0.22);
+      background: transparent;
+      border: 1px solid rgba(255,255,255,0.35);
       border-radius: 99px;
       font-size: 0.72rem;
       font-weight: 800;
       letter-spacing: 1.2px;
       text-transform: uppercase;
       margin-bottom: 12px;
-      backdrop-filter: blur(4px);
       color: #FFFFFF;
     }
 
@@ -372,9 +478,9 @@ if (str_starts_with($bodyBg, '#') && strlen($bodyBg) === 7) {
       align-items: center;
       gap: 5px;
       padding: 3px 10px;
-      background: <?= $accentColor ?>18;
+      background: transparent;
       color: <?= $accentColor ?>;
-      border: 1px solid <?= $accentColor ?>44;
+      border: 1px solid <?= $accentColor ?>55;
       border-radius: 99px;
       font-size: 0.7rem;
       font-weight: 700;
@@ -393,20 +499,22 @@ if (str_starts_with($bodyBg, '#') && strlen($bodyBg) === 7) {
     }
 
     .meta-box-custom {
-      background: <?= $isDark ? 'rgba(255,255,255,0.06)' : '#F9FAFB' ?>;
-      border: 1px solid <?= $isDark ? 'rgba(255,255,255,0.12)' : 'rgba(0,0,0,0.08)' ?>;
-      border-radius: 12px;
-      padding: 12px 16px;
+      background: transparent;
+      border-top: 1px solid <?= $isDark ? 'rgba(255,255,255,0.14)' : 'rgba(0,0,0,0.08)' ?>;
+      border-bottom: 1px solid <?= $isDark ? 'rgba(255,255,255,0.14)' : 'rgba(0,0,0,0.08)' ?>;
+      border-radius: 10px;
+      padding: 10px 14px;
       text-align: left;
       font-size: 0.82rem;
       margin-bottom: 14px;
       color: <?= $textColor ?>;
     }
 
-    /* 5-Option Cover Photo Layout Styles for Public Pass */
+    /* 6-Option Cover Photo Layout Styles for Public Pass */
     .card-cover-full-wrap {
       position: absolute;
-      inset: 0;
+      left: 0;
+      right: 0;
       width: 100%;
       height: 100%;
       border-radius: inherit;
@@ -415,13 +523,7 @@ if (str_starts_with($bodyBg, '#') && strlen($bodyBg) === 7) {
       pointer-events: none;
     }
 
-    /* When Full Card Cover is active, remove default background colors across the whole card */
-    .cover-layout-full,
-    .card-cover-full-active,
-    .digital-pass-card-custom.cover-layout-full,
-    .digital-pass-card-custom.card-cover-full-active {
-      background: transparent !important;
-    }
+    /* When Cover Photo is active, keep all content section backgrounds transparent by default */
     .cover-layout-full .digital-pass-header-custom,
     .card-cover-full-active .digital-pass-header-custom {
       background: transparent !important;
@@ -432,24 +534,6 @@ if (str_starts_with($bodyBg, '#') && strlen($bodyBg) === 7) {
     .card-cover-full-active .digital-pass-body-custom {
       background: transparent !important;
       background-image: none !important;
-    }
-    .cover-layout-full .meta-box-custom {
-      background: rgba(0, 0, 0, 0.42) !important;
-      backdrop-filter: blur(12px);
-      -webkit-backdrop-filter: blur(12px);
-      border: 1px solid rgba(255, 255, 255, 0.2) !important;
-      color: #FFFFFF !important;
-    }
-    .cover-layout-full .meta-box-custom div,
-    .cover-layout-full .meta-box-custom span {
-      color: #FFFFFF !important;
-    }
-    .cover-layout-full .guest-name-custom,
-    .cover-layout-full #cardAdmitBearer,
-    .cover-layout-full #cardQuoteText,
-    .cover-layout-full #cardFooterNote {
-      color: #FFFFFF !important;
-      text-shadow: 0 2px 8px rgba(0, 0, 0, 0.9);
     }
     .card-cover-full-img {
       width: 100%;
@@ -463,37 +547,11 @@ if (str_starts_with($bodyBg, '#') && strlen($bodyBg) === 7) {
       width: 100%;
       height: 100%;
     }
-    .full-cover-glass .digital-pass-header-custom > div {
-      background: rgba(0, 0, 0, 0.45);
-      backdrop-filter: blur(14px);
-      -webkit-backdrop-filter: blur(14px);
-      border-radius: 20px;
-      padding: 16px 14px;
-      border: 1px solid rgba(255, 255, 255, 0.2);
-      box-shadow: 0 8px 32px rgba(0, 0, 0, 0.3);
-    }
-    .full-cover-glass .meta-box-custom {
-      background: rgba(0, 0, 0, 0.5) !important;
-      backdrop-filter: blur(14px);
-      -webkit-backdrop-filter: blur(14px);
-      border: 1px solid rgba(255, 255, 255, 0.15) !important;
-      color: #FFFFFF !important;
-    }
-    .full-cover-glass .meta-box-custom div {
-      color: #FFFFFF !important;
-    }
-    .full-cover-glass .guest-name-custom,
-    .full-cover-glass #cardQuoteText,
-    .full-cover-glass #cardAdmitBearer,
-    .full-cover-glass #cardFooterNote {
-      color: #FFFFFF !important;
-      text-shadow: 0 2px 6px rgba(0, 0, 0, 0.85);
-    }
     .full-cover-shadow .guest-name-custom,
     .full-cover-shadow .event-title-custom,
     .full-cover-shadow #cardQuoteText,
     .full-cover-shadow #cardFooterNote {
-      text-shadow: 0 2px 8px rgba(0,0,0,0.9), 0 0 20px rgba(0,0,0,0.8);
+      text-shadow: 0 2px 8px rgba(0,0,0,0.75), 0 1px 3px rgba(0,0,0,0.55);
     }
 
     .card-cover-bottom-wrap {
@@ -581,13 +639,58 @@ if (str_starts_with($bodyBg, '#') && strlen($bodyBg) === 7) {
     
     <!-- PASS CARD DISPLAY -->
     <?php if ($cardMode === 'canva' && !empty($canvaBgData)): ?>
-      
+      <?php
+        $imgEd = is_array($designConfig['cardImageEdit'] ?? null) ? $designConfig['cardImageEdit'] : [];
+        $imgFit = ($imgEd['fit'] ?? 'cover') === 'contain' ? 'contain' : 'cover';
+        $imgZoom = max(100, min(200, (float)($imgEd['zoom'] ?? 100))) / 100;
+        $imgPosX = max(0, min(100, (float)($imgEd['posX'] ?? 50)));
+        $imgPosY = max(0, min(100, (float)($imgEd['posY'] ?? 50)));
+        $imgBright = (float)($imgEd['brightness'] ?? 100);
+        $imgContrast = (float)($imgEd['contrast'] ?? 100);
+        $imgSat = (float)($imgEd['saturate'] ?? 100);
+        $imgSepia = (float)($imgEd['sepia'] ?? 0);
+        $imgBlur = (float)($imgEd['blur'] ?? 0);
+        $tintColor = $imgEd['tintColor'] ?? '#000000';
+        $tintOpacity = max(0, min(100, (float)($imgEd['tintOpacity'] ?? 0))) / 100;
+        $isFixedFitPass = ($imgFit === 'contain' || $imgZoom > 1.0);
+        $imgFilterCss = "brightness({$imgBright}%) contrast({$imgContrast}%) saturate({$imgSat}%) sepia({$imgSepia}%) blur({$imgBlur}px)";
+        $imgTransformCss = $imgZoom != 1.0 ? "transform:scale({$imgZoom});transform-origin:{$imgPosX}% {$imgPosY}%;" : "";
+        $cardOverlays = is_array($designConfig['cardOverlays'] ?? null) ? $designConfig['cardOverlays'] : [];
+      ?>
       <!-- ========================================== -->
-      <!-- VIEW 1: CLONED CANVA POSTER WITH DIRECT QR -->
+      <!-- VIEW 1: UPLOADED CARD WITH SMART QR & OVERLAYS -->
       <!-- ========================================== -->
-      <div id="targetPassCard" class="canva-pass-card">
-        <!-- Cloned Canva Card Image -->
-        <img src="<?= htmlspecialchars($canvaBgData) ?>" alt="<?= htmlspecialchars($pass['event_title']) ?>" class="canva-pass-img">
+      <div id="targetPassCard" class="canva-pass-card" style="<?= $isFixedFitPass ? ($orientation === 'landscape' ? 'height:400px;' : 'height:640px;') : '' ?>">
+        <!-- Uploaded Card Image -->
+        <img src="<?= htmlspecialchars($canvaBgData) ?>" alt="<?= htmlspecialchars($pass['event_title']) ?>" class="canva-pass-img" style="object-fit:<?= $imgFit ?>;object-position:<?= $imgPosX ?>% <?= $imgPosY ?>%;filter:<?= $imgFilterCss ?>;<?= $imgTransformCss ?><?= $isFixedFitPass ? 'height:100%;' : '' ?>">
+
+        <?php if ($tintOpacity > 0): ?>
+          <div style="position:absolute;inset:0;pointer-events:none;z-index:2;background:<?= htmlspecialchars($tintColor) ?>;opacity:<?= number_format($tintOpacity, 2) ?>;"></div>
+        <?php endif; ?>
+
+        <?php foreach ($cardOverlays as $ov):
+          $ovX = (float)($ov['x'] ?? 50);
+          $ovY = (float)($ov['y'] ?? 20);
+          $ovW = (float)($ov['w'] ?? 60);
+          $ovRot = (float)($ov['rotation'] ?? 0);
+          $ovFont = $ov['fontFamily'] ?? "'Playfair Display', serif";
+          $ovSize = (int)($ov['fontSize'] ?? 16);
+          $ovColor = $ov['color'] ?? '#111827';
+          $ovBgOp = max(0, min(100, (float)($ov['bgOpacity'] ?? 0))) / 100;
+          $ovBgHex = ltrim($ov['bgColor'] ?? '#FFFFFF', '#');
+          $ovR = hexdec(substr($ovBgHex, 0, 2) ?: 'FF');
+          $ovG = hexdec(substr($ovBgHex, 2, 2) ?: 'FF');
+          $ovB = hexdec(substr($ovBgHex, 4, 2) ?: 'FF');
+          $ovBgCss = $ovBgOp > 0 ? "rgba({$ovR},{$ovG},{$ovB}," . number_format($ovBgOp, 2) . ")" : "transparent";
+          $ovWeight = !empty($ov['bold']) ? '800' : '500';
+          $ovStyle = !empty($ov['italic']) ? 'italic' : 'normal';
+          $ovAlign = $ov['textAlign'] ?? 'center';
+          $ovRad = (int)($ov['borderRadius'] ?? 8);
+        ?>
+          <div style="position:absolute;z-index:12;left:<?= $ovX ?>%;top:<?= $ovY ?>%;width:<?= $ovW ?>%;transform:translate(-50%,-50%) rotate(<?= $ovRot ?>deg);font-family:<?= htmlspecialchars($ovFont) ?>;font-size:<?= $ovSize ?>px;color:<?= htmlspecialchars($ovColor) ?>;background:<?= $ovBgCss ?>;font-weight:<?= $ovWeight ?>;font-style:<?= $ovStyle ?>;text-align:<?= htmlspecialchars($ovAlign) ?>;border-radius:<?= $ovRad ?>px;padding:<?= ($ov['type'] ?? 'text') === 'pill' ? '5px 12px' : '6px 12px' ?>;box-sizing:border-box;word-break:break-word;<?= ($ov['type'] ?? 'text') === 'pill' ? 'letter-spacing:0.8px;' : '' ?>">
+            <?= htmlspecialchars($ov['text'] ?? '') ?>
+          </div>
+        <?php endforeach; ?>
 
         <!-- Positioned QR Code Overlay Badge -->
         <div class="canva-qr-badge-content <?= htmlspecialchars($qrBadgeStyle) ?>" style="
@@ -638,14 +741,13 @@ if (str_starts_with($bodyBg, '#') && strlen($bodyBg) === 7) {
       <!-- ========================================== -->
       <?php
       $extraClasses = [];
-      $isUnifiedPass = ($headerStyle === 'unified') && !( !empty($coverImgData) && ($coverLayout === 'full' || $coverLayout === 'top') );
+      $hasCoverPhotoPass = !empty($coverImgData);
+      $isUnifiedPass = ($headerStyle === 'unified') || $hasCoverPhotoPass;
       if ($isUnifiedPass) $extraClasses[] = 'artboard-unified';
       if ($borderFrame !== 'none') $extraClasses[] = 'frame-' . htmlspecialchars($borderFrame);
-      if (!empty($coverImgData)) {
-          if ($coverLayout === 'full') {
+      if ($hasCoverPhotoPass) {
+          if ($coverLayout === 'full' || $coverLayout === 'top_half' || $coverLayout === 'bottom_half') {
               $extraClasses[] = 'cover-layout-full card-cover-full-active';
-              if ($coverTextContrast === 'glass') $extraClasses[] = 'full-cover-glass';
-              elseif ($coverTextContrast === 'shadow') $extraClasses[] = 'full-cover-shadow';
           } elseif ($coverLayout === 'half') {
               $extraClasses[] = 'artboard-half-split';
               if ($orientation === 'portrait') {
@@ -657,7 +759,7 @@ if (str_starts_with($bodyBg, '#') && strlen($bodyBg) === 7) {
           }
       }
       ?>
-      <div id="targetPassCard" class="digital-pass-card-custom <?= implode(' ', $extraClasses) ?>" style="position:relative;<?= (!empty($coverImgData) && $coverLayout === 'full') ? 'background:transparent !important;' : ($isUnifiedPass ? 'background:' . htmlspecialchars($bodyBg) . ' !important;' : '') ?><?= !empty($borderColor) ? 'border-color:' . htmlspecialchars($borderColor) . ';' : '' ?>">
+      <div id="targetPassCard" class="digital-pass-card-custom <?= implode(' ', $extraClasses) ?>" style="position:relative;<?= ($hasCoverPhotoPass && $coverLayout === 'full') ? 'background:transparent !important;' : 'background:' . htmlspecialchars($bodyBg) . ' !important;' ?><?= !empty($borderColor) ? 'border-color:' . htmlspecialchars($borderColor) . ';' : '' ?>">
         <div class="texture-overlay <?= $texture !== 'none' ? 'texture-' . htmlspecialchars($texture) : '' ?>"></div>
 
         <?php if ($showArtwork): ?>
@@ -688,100 +790,131 @@ if (str_starts_with($bodyBg, '#') && strlen($bodyBg) === 7) {
           </script>
         <?php endif; ?>
 
-        <?php if (!empty($photoLayers)): ?>
-          <div id="passPhotoLayersContainer" style="position:absolute;inset:0;pointer-events:none;z-index:4;overflow:hidden;">
-            <?php foreach ($photoLayers as $pl):
-              if (empty($pl['src'])) continue;
-              $plShape = $pl['shape'] ?? 'arch';
-              $plRadius = ($plShape === 'circle') ? '50%' : (($plShape === 'arch') ? '999px 999px 12px 12px' : (($plShape === 'oval') ? '50%/50%' : (($pl['cornerRadius'] ?? 14) . 'px')));
-              $plClip = ($plShape === 'octagon') ? 'clip-path:polygon(28% 0%,72% 0%,100% 28%,100% 72%,72% 100%,28% 100%,0% 72%,0% 28%);' : (($plShape === 'diamond') ? 'clip-path:polygon(50% 0%,100% 50%,50% 100%,0% 50%);' : (($plShape === 'shield') ? 'clip-path:polygon(0% 0%,100% 0%,100% 65%,50% 100%,0% 65%);' : ''));
-            ?>
-              <div style="position:absolute;left:<?= (float)($pl['x'] ?? 50) ?>%;top:<?= (float)($pl['y'] ?? 30) ?>%;width:<?= (int)($pl['w'] ?? 135) ?>px;height:<?= (int)($pl['h'] ?? 170) ?>px;transform:translate(-50%,-50%) rotate(<?= (int)($pl['rotation'] ?? 0) ?>deg);z-index:<?= (int)($pl['zIndex'] ?? 5) ?>;">
-                <div style="width:100%;height:100%;overflow:hidden;border-radius:<?= $plRadius ?>;<?= $plClip ?>border:<?= (float)($pl['borderWidth'] ?? 2) ?>px solid <?= htmlspecialchars($pl['borderColor'] ?? $accentColor) ?>;box-shadow:0 8px 22px rgba(0,0,0,0.16);">
-                  <img src="<?= htmlspecialchars($pl['src']) ?>" alt="Portrait" style="width:100%;height:100%;object-fit:cover;object-position:<?= (int)($pl['cropX'] ?? 50) ?>% <?= (int)($pl['cropY'] ?? 50) ?>%;transform:scale(<?= ((int)($pl['cropZoom'] ?? 100)) / 100 ?>);filter:brightness(<?= (int)($pl['brightness'] ?? 100) ?>%) contrast(<?= (int)($pl['contrast'] ?? 100) ?>%);opacity:<?= ((int)($pl['opacity'] ?? 100)) / 100 ?>;">
-                </div>
+        <?php
+          $floatingPhotos = [];
+          $flowPhotos = [];
+          foreach ($photoLayers as $pl) {
+              if (empty($pl['src']) || ($pl['visible'] ?? true) === false || !empty($pl['isSample']) || str_starts_with((string)$pl['src'], 'data:image/svg+xml')) continue;
+              if (($pl['dockMode'] ?? 'flow') === 'floating' && $layoutMode !== 'auto') {
+                  $floatingPhotos[] = $pl;
+              } else {
+                  $flowPhotos[] = $pl;
+              }
+          }
+        ?>
+        <div id="passPhotoLayersContainer" style="position:absolute;inset:0;pointer-events:none;z-index:4;overflow:hidden;">
+          <?php foreach ($floatingPhotos as $pl):
+            $plShape = $pl['shape'] ?? 'arch';
+            $plRadius = ($plShape === 'circle') ? '50%' : (($plShape === 'arch') ? '999px 999px 12px 12px' : (($plShape === 'oval') ? '50%/50%' : (($pl['cornerRadius'] ?? 14) . 'px')));
+            $plClip = ($plShape === 'octagon') ? 'clip-path:polygon(28% 0%,72% 0%,100% 28%,100% 72%,72% 100%,28% 100%,0% 72%,0% 28%);' : (($plShape === 'diamond') ? 'clip-path:polygon(50% 0%,100% 50%,50% 100%,0% 50%);' : (($plShape === 'shield') ? 'clip-path:polygon(0% 0%,100% 0%,100% 65%,50% 100%,0% 65%);' : ''));
+          ?>
+            <div style="position:absolute;left:<?= (float)($pl['x'] ?? 50) ?>%;top:<?= (float)($pl['y'] ?? 30) ?>%;width:<?= (int)($pl['w'] ?? 80) ?>px;height:<?= (int)($pl['h'] ?? 96) ?>px;transform:translate(-50%,-50%) rotate(<?= (int)($pl['rotation'] ?? 0) ?>deg);z-index:<?= (int)($pl['zIndex'] ?? 5) ?>;">
+              <div style="width:100%;height:100%;overflow:hidden;border-radius:<?= $plRadius ?>;<?= $plClip ?>border:<?= (float)($pl['borderWidth'] ?? 2) ?>px solid <?= htmlspecialchars($pl['borderColor'] ?? $accentColor) ?>;box-shadow:0 8px 22px rgba(0,0,0,0.16);">
+                <img src="<?= htmlspecialchars($pl['src']) ?>" alt="Portrait" style="width:100%;height:100%;object-fit:cover;object-position:<?= (int)($pl['cropX'] ?? 50) ?>% <?= (int)($pl['cropY'] ?? 50) ?>%;transform:scale(<?= ((int)($pl['cropZoom'] ?? 100)) / 100 ?>);filter:brightness(<?= (int)($pl['brightness'] ?? 100) ?>%) contrast(<?= (int)($pl['contrast'] ?? 100) ?>%);opacity:<?= ((int)($pl['opacity'] ?? 100)) / 100 ?>;">
               </div>
-            <?php endforeach; ?>
-          </div>
-        <?php endif; ?>
+            </div>
+          <?php endforeach; ?>
+        </div>
 
-        <?php if (!empty($coverImgData) && $coverLayout === 'full'): ?>
-          <!-- Layout Option 1: Full Card Background Cover -->
-          <div class="card-cover-full-wrap">
-            <img src="<?= htmlspecialchars($coverImgData) ?>" alt="Cover" class="card-cover-full-img" style="object-fit:<?= htmlspecialchars($coverCropFit) ?>;object-position:<?= $coverPositionX ?>% <?= $coverPositionY ?>%;transform:scale(<?= $coverScale / 100 ?>);filter:brightness(<?= $coverBrightness ?>%) contrast(<?= $coverContrast ?>%);opacity:<?= $coverOpacity / 100 ?>;">
-            <div class="card-cover-full-overlay" style="background:rgba(0,0,0,<?= number_format($coverOverlay / 100, 2) ?>);"></div>
+        <?php if (!empty($coverImgData) && ($coverLayout === 'full' || $coverLayout === 'top_half' || $coverLayout === 'bottom_half')): ?>
+          <!-- Layout Options 1, 4 & 5: Full Card, Top Half, or Bottom Half Background Cover -->
+          <?php
+            $fullWrapPosStyle = 'top:0;bottom:0;height:100%;';
+            if ($coverLayout === 'top_half') {
+                $fullWrapPosStyle = 'top:0;bottom:auto;height:' . $coverHalfRatio . '%;';
+            } elseif ($coverLayout === 'bottom_half') {
+                $fullWrapPosStyle = 'top:auto;bottom:0;height:' . $coverHalfRatio . '%;';
+            }
+          ?>
+          <div class="card-cover-full-wrap" style="<?= $fullWrapPosStyle ?>">
+            <img src="<?= htmlspecialchars($coverImgData) ?>" alt="Cover" class="card-cover-full-img" style="object-fit:<?= htmlspecialchars($coverCropFit) ?>;object-position:<?= $coverPositionX ?>% <?= $coverPositionY ?>%;transform:scale(<?= $coverScale / 100 ?>);transform-origin:<?= $coverPositionX ?>% <?= $coverPositionY ?>%;filter:brightness(<?= $coverBrightness ?>%) contrast(<?= $coverContrast ?>%);opacity:<?= $coverOpacity / 100 ?>;">
+            <div class="card-cover-full-overlay" data-overlay-color="<?= htmlspecialchars($coverOverlayColor) ?>" data-overlay-pct="<?= $coverOverlay ?>" style="background:rgba(0,0,0,<?= number_format($coverOverlay / 100, 2) ?>);"></div>
           </div>
         <?php endif; ?>
 
         <?php if (!empty($coverImgData) && $coverLayout === 'custom'): ?>
-          <!-- Layout Option 5: Custom Position Floating Photo -->
+          <!-- Layout Option 6: Custom Position Floating Photo -->
           <div class="card-cover-custom-wrap" style="left:<?= $coverCustomX ?>%;top:<?= $coverCustomY ?>%;width:<?= $coverCustomW ?>px;height:<?= $coverCustomH ?>px;transform:translate(-50%,-50%) rotate(<?= $coverCustomRotation ?>deg);">
             <div class="custom-cover-frame">
-              <img src="<?= htmlspecialchars($coverImgData) ?>" alt="Cover" class="card-cover-custom-img" style="object-fit:<?= htmlspecialchars($coverCropFit) ?>;filter:brightness(<?= $coverBrightness ?>%) contrast(<?= $coverContrast ?>%);opacity:<?= $coverOpacity / 100 ?>;">
-              <div style="position:absolute;inset:0;background:rgba(0,0,0,<?= number_format($coverOverlay / 100, 2) ?>);"></div>
+              <img src="<?= htmlspecialchars($coverImgData) ?>" alt="Cover" class="card-cover-custom-img" style="object-fit:<?= htmlspecialchars($coverCropFit) ?>;object-position:<?= $coverPositionX ?>% <?= $coverPositionY ?>%;transform:scale(<?= $coverScale / 100 ?>);filter:brightness(<?= $coverBrightness ?>%) contrast(<?= $coverContrast ?>%);opacity:<?= $coverOpacity / 100 ?>;">
+              <div class="card-cover-full-overlay" data-overlay-color="<?= htmlspecialchars($coverOverlayColor) ?>" data-overlay-pct="<?= $coverOverlay ?>" style="position:absolute;inset:0;background:rgba(0,0,0,<?= number_format($coverOverlay / 100, 2) ?>);"></div>
             </div>
           </div>
         <?php endif; ?>
 
         <!-- Pass Header -->
-        <div class="digital-pass-header-custom" style="position:relative;overflow:hidden;text-align:<?= htmlspecialchars($textAlign) ?>;<?= ((!empty($coverImgData) && $coverLayout === 'full') || $isUnifiedPass) ? 'background:transparent !important;background-image:none !important;box-shadow:none !important;' : '' ?><?= (!empty($coverImgData) && ($coverLayout === 'top' || $coverLayout === 'half')) ? (($coverLayout === 'half' ? 'flex:0 0 ' . $coverHalfRatio . '%;' : '') . 'min-height:' . $coverHeight . 'px;') : '' ?>">
+        <div class="digital-pass-header-custom" style="position:relative;overflow:hidden;padding:<?= $padTop ?>px <?= $padRight ?>px 10px <?= $padLeft ?>px;text-align:<?= htmlspecialchars($textAlign) ?>;<?= ($hasCoverPhotoPass || $isUnifiedPass) ? 'background:transparent !important;background-image:none !important;box-shadow:none !important;' : '' ?><?= (!empty($coverImgData) && ($coverLayout === 'top' || $coverLayout === 'half')) ? (($coverLayout === 'half' ? 'flex:0 0 ' . $coverHalfRatio . '%;' : '') . 'min-height:' . $coverHeight . 'px;') : '' ?>">
           <?php if (!empty($coverImgData) && ($coverLayout === 'top' || $coverLayout === 'half')): ?>
             <div style="position:absolute;inset:0;overflow:hidden;z-index:1;pointer-events:none;">
               <img src="<?= htmlspecialchars($coverImgData) ?>" alt="Cover" style="width:100%;height:100%;object-fit:<?= htmlspecialchars($coverCropFit) ?>;object-position:<?= $coverPositionX ?>% <?= $coverPositionY ?>%;transform:scale(<?= $coverScale / 100 ?>);transform-origin:<?= $coverPositionX ?>% <?= $coverPositionY ?>%;filter:brightness(<?= $coverBrightness ?>%) contrast(<?= $coverContrast ?>%);opacity:<?= $coverOpacity / 100 ?>;">
-              <div style="position:absolute;inset:0;background:rgba(0,0,0,<?= number_format($coverOverlay / 100, 2) ?>);"></div>
+              <div class="card-cover-full-overlay" data-overlay-color="<?= htmlspecialchars($coverOverlayColor) ?>" data-overlay-pct="<?= $coverOverlay ?>" style="position:absolute;inset:0;background:rgba(0,0,0,<?= number_format($coverOverlay / 100, 2) ?>);"></div>
             </div>
           <?php endif; ?>
 
           <div style="position:relative;z-index:5;">
-            <?php if (!empty($logoData)): ?>
-              <div style="margin-bottom:10px;">
-                <img src="<?= htmlspecialchars($logoData) ?>" style="max-height:44px;max-width:150px;object-fit:contain;filter:drop-shadow(0 2px 6px rgba(0,0,0,0.25));" alt="Logo">
+            <?php if (!empty($logoData) && (($visibleFields['logo'] ?? true) !== false)): ?>
+              <div style="margin-bottom:8px;">
+                <img src="<?= htmlspecialchars($logoData) ?>" style="max-height:42px;max-width:140px;object-fit:contain;filter:drop-shadow(0 2px 6px rgba(0,0,0,0.25));" alt="Logo">
+              </div>
+            <?php endif; ?>
+
+            <?php if (!empty($flowPhotos)): ?>
+              <div id="passInlinePhotoSlot" style="display:flex;justify-content:<?= $textAlign === 'left' ? 'flex-start' : ($textAlign === 'right' ? 'flex-end' : 'center') ?>;gap:8px;margin-bottom:6px;">
+                <?php foreach ($flowPhotos as $pl):
+                  $plShape = $pl['shape'] ?? 'arch';
+                  $plRadius = ($plShape === 'circle') ? '50%' : (($plShape === 'arch') ? '999px 999px 10px 10px' : (($plShape === 'oval') ? '50%/50%' : (($pl['cornerRadius'] ?? 12) . 'px')));
+                  $plClip = ($plShape === 'octagon') ? 'clip-path:polygon(28% 0%,72% 0%,100% 28%,100% 72%,72% 100%,28% 100%,0% 72%,0% 28%);' : (($plShape === 'diamond') ? 'clip-path:polygon(50% 0%,100% 50%,50% 100%,0% 50%);' : (($plShape === 'shield') ? 'clip-path:polygon(0% 0%,100% 0%,100% 65%,50% 100%,0% 65%);' : ''));
+                ?>
+                  <div style="width:<?= min(110, max(44, (int)($pl['w'] ?? 68))) ?>px;height:<?= min(130, max(50, (int)($pl['h'] ?? 78))) ?>px;overflow:hidden;border-radius:<?= $plRadius ?>;<?= $plClip ?>border:<?= (float)($pl['borderWidth'] ?? 2) ?>px solid <?= htmlspecialchars($pl['borderColor'] ?? $accentColor) ?>;box-shadow:0 6px 16px rgba(0,0,0,0.14);transform:rotate(<?= (int)($pl['rotation'] ?? 0) ?>deg);">
+                    <img src="<?= htmlspecialchars($pl['src']) ?>" alt="Portrait" style="width:100%;height:100%;object-fit:cover;object-position:<?= (int)($pl['cropX'] ?? 50) ?>% <?= (int)($pl['cropY'] ?? 50) ?>%;transform:scale(<?= ((int)($pl['cropZoom'] ?? 100)) / 100 ?>);filter:brightness(<?= (int)($pl['brightness'] ?? 100) ?>%) contrast(<?= (int)($pl['contrast'] ?? 100) ?>%);opacity:<?= ((int)($pl['opacity'] ?? 100)) / 100 ?>;">
+                  </div>
+                <?php endforeach; ?>
               </div>
             <?php endif; ?>
 
             <?php if (!empty($hostNames) && (($visibleFields['hostNames'] ?? false) !== false)): ?>
-              <div style="font-size:0.65rem;letter-spacing:1.8px;text-transform:uppercase;font-weight:700;margin-bottom:4px;opacity:0.86;color:<?= htmlspecialchars($headingColor) ?>;">
+              <div id="passHostNames" class="pass-text-el" style="font-size:0.65rem;letter-spacing:1.8px;text-transform:uppercase;font-weight:700;margin-bottom:4px;opacity:0.86;color:<?= htmlspecialchars($coverTextColor ?: $headingColor) ?>;">
                 <?= htmlspecialchars($hostNames) ?>
               </div>
             <?php endif; ?>
 
-            <span class="badge-pill-custom" style="color:<?= htmlspecialchars($headingColor) ?>;border-color:<?= htmlspecialchars($headingColor) ?>55;">
+            <span id="passBadge" class="badge-pill-custom pass-text-el" style="color:<?= htmlspecialchars($coverTextColor ?: $headingColor) ?>;border-color:<?= htmlspecialchars($coverTextColor ?: $headingColor) ?>55;">
               <?= htmlspecialchars($badgeText) ?>
             </span>
 
             <?php if (!empty($sampleCouple) && (($visibleFields['sampleCouple'] ?? true) !== false)): ?>
-              <div class="card-couple-script" style="font-family:<?= htmlspecialchars($scriptFont) ?>;font-size:2.1rem;line-height:1.15;margin:4px 0 6px;color:<?= htmlspecialchars($headingColor) ?>;">
+              <div id="passCoupleScript" class="card-couple-script pass-text-el" style="font-family:<?= htmlspecialchars($scriptFont) ?>;font-size:2.1rem;line-height:1.15;margin:4px 0 6px;color:<?= htmlspecialchars($coverTextColor ?: $headingColor) ?>;">
                 <?= htmlspecialchars($sampleCouple) ?>
               </div>
             <?php endif; ?>
 
             <?php if (!empty($celebrantName) && (($visibleFields['celebrantName'] ?? false) !== false)): ?>
-              <div style="font-size:1.35rem;font-weight:800;margin:2px 0;color:<?= htmlspecialchars($accentColor) ?>;font-family:<?= htmlspecialchars($scriptFont) ?>;">
+              <div id="passCelebrantName" class="pass-text-el" style="font-size:1.35rem;font-weight:800;margin:2px 0;color:<?= htmlspecialchars($coverTextColor ?: $accentColor) ?>;font-family:<?= htmlspecialchars($scriptFont) ?>;">
                 <?= htmlspecialchars($celebrantName) ?>
               </div>
             <?php endif; ?>
 
-            <h1 class="event-title-custom" style="color:<?= htmlspecialchars($headingColor) ?>;">
+            <h1 id="passTitle" class="event-title-custom pass-text-el" style="color:<?= htmlspecialchars($coverTextColor ?: $headingColor) ?>;">
               <?= e($pass['event_title']) ?>
             </h1>
 
             <?php if (!empty($guestOfHonour) && (($visibleFields['guestOfHonour'] ?? false) !== false)): ?>
-              <div style="font-size:0.74rem;font-weight:700;letter-spacing:0.8px;margin-top:4px;color:<?= htmlspecialchars($accentColor) ?>;">
+              <div id="passGuestOfHonour" class="pass-text-el" style="font-size:0.74rem;font-weight:700;letter-spacing:0.8px;margin-top:4px;color:<?= htmlspecialchars($coverTextColor ?: $accentColor) ?>;">
                 <?= htmlspecialchars($guestOfHonour) ?>
               </div>
             <?php endif; ?>
 
-            <div style="font-size:0.82rem;opacity:0.95;margin-top:4px;color:<?= htmlspecialchars($headingColor) ?>;">
+            <div id="passHeaderDateLine" class="pass-text-el" style="font-size:0.82rem;opacity:0.95;margin-top:4px;color:<?= htmlspecialchars($coverTextColor ?: $headingColor) ?>;">
               <?= date('l, M d, Y', strtotime($pass['start_date'])) ?> &bull; <?= e($pass['start_time']) ?><?= !empty($pass['end_time']) ? ' &ndash; ' . e($pass['end_time']) : '' ?>
             </div>
           </div>
         </div>
 
         <!-- Pass Body -->
-        <div class="digital-pass-body-custom" style="position:relative;z-index:5;text-align:<?= htmlspecialchars($textAlign) ?>;<?= ((!empty($coverImgData) && $coverLayout === 'full') || $isUnifiedPass) ? 'background:transparent !important;' : '' ?>">
+        <div class="digital-pass-body-custom" style="position:relative;z-index:5;padding:12px <?= $padRight ?>px <?= $padBottom ?>px <?= $padLeft ?>px;text-align:<?= htmlspecialchars($textAlign) ?>;<?= ($hasCoverPhotoPass || $isUnifiedPass) ? 'background:transparent !important;' : '' ?>">
           <?php if ($seal !== 'none'): ?>
             <div style="display:flex;justify-content:center;margin-bottom:4px;">
-              <span class="seal-pill-custom">
+              <span id="passSealBadge" class="seal-pill-custom pass-text-el">
                 <?php if ($seal === 'crown'): ?>👑 ROYAL GUEST PASS
                 <?php elseif ($seal === 'verified'): ?>🛡️ ACCREDITED ADMISSION
                 <?php elseif ($seal === 'diamond'): ?>💎 DIAMOND ADMISSION
@@ -791,33 +924,33 @@ if (str_starts_with($bodyBg, '#') && strlen($bodyBg) === 7) {
             </div>
           <?php endif; ?>
 
-          <?php if (!empty($quoteText)): ?>
-            <div id="cardQuoteText" style="font-size:0.76rem;font-style:italic;opacity:0.8;margin:4px 0 6px;">
+          <?php if (!empty($quoteText) && (($visibleFields['quote'] ?? true) !== false)): ?>
+            <div id="cardQuoteText" class="pass-text-el" style="font-size:0.76rem;font-style:italic;opacity:0.85;margin:4px 0 6px;color:<?= htmlspecialchars($coverTextColor ?: $textColor) ?>;">
               <?= htmlspecialchars($quoteText) ?>
             </div>
           <?php endif; ?>
 
-          <div id="cardAdmitBearer" style="font-size:0.68rem;font-weight:800;text-transform:uppercase;letter-spacing:1.2px;opacity:0.65;margin-bottom:2px;">
+          <div id="cardAdmitBearer" class="pass-text-el" style="font-size:0.68rem;font-weight:800;text-transform:uppercase;letter-spacing:1.2px;opacity:0.65;margin-bottom:2px;color:<?= htmlspecialchars($coverTextColor ?: $textColor) ?>;">
             Admit Attendee Bearer
           </div>
 
-          <h2 class="guest-name-custom">
+          <h2 id="passGuestName" class="guest-name-custom pass-text-el" style="color:<?= htmlspecialchars($coverTextColor ?: $textColor) ?>;">
             <?= e($pass['guest_name']) ?>
           </h2>
 
-          <?php if ($showQrCategoryLabel): ?>
+          <?php if ($showQrCategoryLabel && (($visibleFields['guestCategory'] ?? true) !== false)): ?>
             <div style="margin-bottom:4px;">
-              <span style="display:inline-block;font-size:0.62rem;font-weight:800;letter-spacing:1.6px;text-transform:uppercase;padding:2px 10px;border-radius:99px;background:<?= htmlspecialchars($accentColor) ?>;color:#FFFFFF;">
+              <span id="passQrCategoryBadge" class="pass-text-el" style="display:inline-block;font-size:0.62rem;font-weight:800;letter-spacing:1.6px;text-transform:uppercase;padding:2px 10px;border-radius:99px;background:transparent;border:1px solid <?= htmlspecialchars($coverTextColor ?: $accentColor) ?>66;color:<?= htmlspecialchars($coverTextColor ?: $accentColor) ?>;">
                 <?= htmlspecialchars($guestCatLabel) ?> PASS
               </span>
             </div>
           <?php endif; ?>
 
-          <div class="qr-frame-custom" style="<?= $qrBgTransparent ? 'background:transparent;box-shadow:none;border:none;padding:0;' : '' ?>">
+          <div class="qr-frame-custom" style="<?= ($qrBgTransparent ? 'background:transparent;box-shadow:none;border:none;padding:0;' : '') . ((($visibleFields['qrCode'] ?? true) === false) ? 'display:none;' : '') ?>">
             <div id="passQr"></div>
           </div>
 
-          <div style="font-family:monospace;font-size:0.82rem;font-weight:700;letter-spacing:1px;margin-bottom:8px;opacity:0.85;">
+          <div class="pass-text-el" style="font-family:monospace;font-size:0.82rem;font-weight:700;letter-spacing:1px;margin-bottom:8px;opacity:0.85;color:<?= htmlspecialchars($coverTextColor ?: $textColor) ?>;">
             <?= e($pass['reference_code']) ?>
           </div>
 
@@ -825,25 +958,25 @@ if (str_starts_with($bodyBg, '#') && strlen($bodyBg) === 7) {
             <?php if ($pass['is_checked_in']): ?>
               <span id="cardCheckinBadge" class="badge badge-success"><?= svgIcon('check', 12) ?> CHECKED IN</span>
             <?php else: ?>
-              <span id="cardActiveBadge" class="badge badge-primary" style="background:<?= $accentColor ?>18;color:<?= $accentColor ?>;border:1px solid <?= $accentColor ?>44;">
+              <span id="cardActiveBadge" class="badge badge-primary" style="background:transparent;color:<?= htmlspecialchars($coverTextColor ?: $accentColor) ?>;border:1px solid <?= htmlspecialchars($coverTextColor ?: $accentColor) ?>55;">
                 ACTIVE PASS &bull; <?= $pass['permitted_attendees'] ?> PERSON(S)
               </span>
             <?php endif; ?>
           </div>
 
-          <div class="meta-box-custom">
-            <div style="font-weight:700;margin-bottom:2px;">
+          <div id="passMetaBox" class="meta-box-custom">
+            <div id="passVenueName" class="pass-text-el" style="font-weight:700;margin-bottom:2px;color:<?= htmlspecialchars($coverTextColor ?: $textColor) ?>;">
               <?= e($pass['venue_name']) ?>
             </div>
-            <div style="font-size:0.78rem;opacity:0.8;line-height:1.4;">
+            <div id="passVenueAddress" class="pass-text-el" style="font-size:0.78rem;opacity:0.85;line-height:1.4;color:<?= htmlspecialchars($coverTextColor ?: $textColor) ?>;">
               <?= e($pass['venue_address']) ?>
             </div>
           </div>
 
           <?php if ($showDressCode && !empty($dressCode)): ?>
             <!-- Dedicated Template-Matched Dress Code Section -->
-            <div id="passDressCodeSection" style="margin:8px auto 10px;padding:7px 14px;border-top:1px solid <?= htmlspecialchars($dressCodeColor) ?>66;border-bottom:1px solid <?= htmlspecialchars($dressCodeColor) ?>66;color:<?= htmlspecialchars($dressCodeColor) ?>;display:flex;align-items:center;justify-content:center;gap:8px;">
-              <span id="passDressCodeIcon" data-icon="<?= htmlspecialchars($dressCodeIcon) ?>" data-color="<?= htmlspecialchars($dressCodeColor) ?>"></span>
+            <div id="passDressCodeSection" class="pass-text-el" style="margin:8px auto 10px;padding:7px 14px;background:transparent;border-top:1px solid <?= htmlspecialchars($coverTextColor ?: $dressCodeColor) ?>66;border-bottom:1px solid <?= htmlspecialchars($coverTextColor ?: $dressCodeColor) ?>66;color:<?= htmlspecialchars($coverTextColor ?: $dressCodeColor) ?>;display:flex;align-items:center;justify-content:center;gap:8px;">
+              <span id="passDressCodeIcon" data-icon="<?= htmlspecialchars($dressCodeIcon) ?>" data-color="<?= htmlspecialchars($coverTextColor ?: $dressCodeColor) ?>"></span>
               <div style="text-align:center;">
                 <div style="font-size:0.55rem;font-weight:800;letter-spacing:2.2px;text-transform:uppercase;opacity:0.8;">DRESS CODE</div>
                 <div style="font-size:0.78rem;font-weight:700;"><?= htmlspecialchars($dressCode) ?></div>
@@ -864,28 +997,47 @@ if (str_starts_with($bodyBg, '#') && strlen($bodyBg) === 7) {
             </script>
           <?php endif; ?>
 
-          <?php if (!empty($rsvpText) || !empty($contactInfo) || !empty($additionalInstructions) || !empty($eventWebsite) || !empty($socialMedia)): ?>
+          <?php if (!empty($contactInfo) || !empty($additionalInstructions) || !empty($eventWebsite) || !empty($socialMedia)): ?>
             <div style="font-size:0.68rem;line-height:1.4;margin-bottom:8px;opacity:0.88;">
-              <?php if (!empty($rsvpText) && (($visibleFields['rsvp'] ?? true) !== false)): ?>
-                <div style="font-weight:700;"><?= htmlspecialchars($rsvpText) ?></div>
-              <?php endif; ?>
               <?php if (!empty($contactInfo) && !empty($visibleFields['contactInfo'])): ?>
-                <div><?= htmlspecialchars($contactInfo) ?></div>
+                <div id="passContactInfo" class="pass-text-el" style="color:<?= htmlspecialchars($coverTextColor ?: $textColor) ?>;"><?= htmlspecialchars($contactInfo) ?></div>
               <?php endif; ?>
               <?php if (!empty($additionalInstructions) && !empty($visibleFields['additionalInstructions'])): ?>
-                <div style="font-style:italic;"><?= htmlspecialchars($additionalInstructions) ?></div>
+                <div id="passAdditionalInstructions" class="pass-text-el" style="font-style:italic;color:<?= htmlspecialchars($coverTextColor ?: $textColor) ?>;"><?= htmlspecialchars($additionalInstructions) ?></div>
               <?php endif; ?>
               <?php if (!empty($eventWebsite) && !empty($visibleFields['eventWebsite'])): ?>
-                <div style="font-weight:600;"><?= htmlspecialchars($eventWebsite) ?></div>
+                <div id="passEventWebsite" class="pass-text-el" style="font-weight:600;color:<?= htmlspecialchars($coverTextColor ?: $textColor) ?>;"><?= htmlspecialchars($eventWebsite) ?></div>
               <?php endif; ?>
               <?php if (!empty($socialMedia) && !empty($visibleFields['socialMedia'])): ?>
-                <div><?= htmlspecialchars($socialMedia) ?></div>
+                <div id="passSocialMedia" class="pass-text-el" style="color:<?= htmlspecialchars($coverTextColor ?: $textColor) ?>;"><?= htmlspecialchars($socialMedia) ?></div>
               <?php endif; ?>
             </div>
           <?php endif; ?>
 
+          <?php if (!empty($customSections)): ?>
+            <div id="passCustomSectionsContainer" style="width:100%;display:flex;flex-direction:column;align-items:<?= $textAlign === 'left' ? 'flex-start' : ($textAlign === 'right' ? 'flex-end' : 'center') ?>;gap:4px;margin:4px 0;">
+              <?php foreach ($customSections as $cs):
+                if (($cs['visible'] ?? true) === false) continue;
+                $csType = $cs['type'] ?? 'custom_text';
+                $csColor = htmlspecialchars($cs['color'] ?? $accentColor);
+              ?>
+                <?php if ($csType === 'custom_shape'): ?>
+                  <div style="width:<?= (int)($cs['widthPercent'] ?? $cs['widthPct'] ?? 70) ?>%;transform:translate(<?= (int)($cs['offsetX'] ?? 0) ?>px, <?= (int)($cs['offsetY'] ?? 0) ?>px) scale(<?= ((int)($cs['scale'] ?? 100)) / 100 ?>) rotate(<?= (int)($cs['rotation'] ?? 0) ?>deg);display:flex;align-items:center;justify-content:center;gap:6px;padding:3px 0;">
+                    <span style="flex:1;height:1px;background:linear-gradient(90deg,transparent,<?= $csColor ?>,transparent);"></span>
+                    <span style="color:<?= $csColor ?>;font-size:10px;line-height:1;">✦</span>
+                    <span style="flex:1;height:1px;background:linear-gradient(90deg,transparent,<?= $csColor ?>,transparent);"></span>
+                  </div>
+                <?php else: ?>
+                  <div class="pass-custom-text-sec pass-text-el" style="width:<?= (int)($cs['widthPercent'] ?? $cs['widthPct'] ?? 90) ?>%;transform:translate(<?= (int)($cs['offsetX'] ?? 0) ?>px, <?= (int)($cs['offsetY'] ?? 0) ?>px) scale(<?= ((int)($cs['scale'] ?? 100)) / 100 ?>) rotate(<?= (int)($cs['rotation'] ?? 0) ?>deg);background:transparent;text-align:<?= htmlspecialchars($cs['textAlign'] ?? $cs['align'] ?? $textAlign) ?>;font-family:<?= htmlspecialchars($cs['fontFamily'] ?? $fontFamily) ?>;font-size:<?= ((int)($cs['fontSize'] ?? 74)) / 100 ?>rem;font-weight:<?= htmlspecialchars((string)($cs['fontWeight'] ?? 600)) ?>;<?= !empty($cs['fontStyle']) ? 'font-style:' . htmlspecialchars($cs['fontStyle']) . ';' : '' ?><?= !empty($cs['textDecoration']) ? 'text-decoration:' . htmlspecialchars($cs['textDecoration']) . ';' : '' ?><?= !empty($cs['textTransform']) ? 'text-transform:' . htmlspecialchars($cs['textTransform']) . ';' : '' ?><?= !empty($cs['letterSpacing']) ? 'letter-spacing:' . htmlspecialchars($cs['letterSpacing']) . ';' : '' ?>color:<?= htmlspecialchars($coverTextColor ?: ($cs['color'] ?? $textColor)) ?>;line-height:<?= htmlspecialchars((string)($cs['lineHeight'] ?? '1.35')) ?>;">
+                    <?= htmlspecialchars($cs['text'] ?? '') ?>
+                  </div>
+                <?php endif; ?>
+              <?php endforeach; ?>
+            </div>
+          <?php endif; ?>
+
           <?php if (!empty($footerNote)): ?>
-            <div id="cardFooterNote" style="font-size:0.7rem;opacity:0.65;line-height:1.4;border-top:1px dashed rgba(0,0,0,0.12);padding-top:10px;margin-top:10px;">
+            <div id="cardFooterNote" class="pass-text-el" style="font-size:0.7rem;opacity:0.75;line-height:1.4;border-top:1px dashed rgba(0,0,0,0.12);padding-top:10px;margin-top:10px;color:<?= htmlspecialchars($coverTextColor ?: $textColor) ?>;">
               <?= htmlspecialchars($footerNote) ?>
             </div>
           <?php endif; ?>
@@ -894,15 +1046,115 @@ if (str_starts_with($bodyBg, '#') && strlen($bodyBg) === 7) {
             <!-- Layout Option 3: Bottom Cover Wrap -->
             <div class="card-cover-bottom-wrap" style="height:<?= $coverHeight ?>px;">
               <img src="<?= htmlspecialchars($coverImgData) ?>" alt="Cover" class="card-cover-bottom-img" style="object-fit:<?= htmlspecialchars($coverCropFit) ?>;object-position:<?= $coverPositionX ?>% <?= $coverPositionY ?>%;transform:scale(<?= $coverScale / 100 ?>);transform-origin:<?= $coverPositionX ?>% <?= $coverPositionY ?>%;filter:brightness(<?= $coverBrightness ?>%) contrast(<?= $coverContrast ?>%);opacity:<?= $coverOpacity / 100 ?>;">
-              <div style="position:absolute;inset:0;background:rgba(0,0,0,<?= number_format($coverOverlay / 100, 2) ?>);"></div>
+              <div class="card-cover-full-overlay" data-overlay-color="<?= htmlspecialchars($coverOverlayColor) ?>" data-overlay-pct="<?= $coverOverlay ?>" style="position:absolute;inset:0;background:rgba(0,0,0,<?= number_format($coverOverlay / 100, 2) ?>);"></div>
             </div>
           <?php endif; ?>
         </div>
+        <script>
+          document.addEventListener('DOMContentLoaded', function() {
+            function hexToRgba(hex, pct) {
+              var p = Math.max(0, Math.min(100, Number(pct || 0)));
+              if (p <= 0) return 'rgba(0,0,0,0)';
+              var c = String(hex || '#000000').replace('#', '').trim();
+              if (c.length === 3) c = c[0]+c[0]+c[1]+c[1]+c[2]+c[2];
+              var num = parseInt(c, 16);
+              if (isNaN(num)) return 'rgba(0,0,0,' + (p/100).toFixed(2) + ')';
+              return 'rgba(' + ((num>>16)&255) + ',' + ((num>>8)&255) + ',' + (num&255) + ',' + (p/100).toFixed(2) + ')';
+            }
+            document.querySelectorAll('#targetPassCard .card-cover-full-overlay').forEach(function(ov) {
+              var col = ov.getAttribute('data-overlay-color') || '#000000';
+              var pct = parseFloat(ov.getAttribute('data-overlay-pct') || '0');
+              ov.style.background = hexToRgba(col, pct);
+            });
+            var secMeta = <?= json_encode($designConfig['sectionMeta'] ?? []) ?>;
+            var metaIdMap = {
+              hostNames: 'passHostNames',
+              badge: 'passBadge',
+              sampleCouple: 'passCoupleScript',
+              celebrantName: 'passCelebrantName',
+              title: 'passTitle',
+              guestOfHonour: 'passGuestOfHonour',
+              seal: 'passSealBadge',
+              quote: 'cardQuoteText',
+              guest: 'passGuestName',
+              guestCategory: 'passQrCategoryBadge',
+              metaBox: 'passMetaBox',
+              venue: 'passVenueName',
+              fullAddress: 'passVenueAddress',
+              dressCode: 'passDressCodeSection',
+              contactInfo: 'passContactInfo',
+              additionalInstructions: 'passAdditionalInstructions',
+              eventWebsite: 'passEventWebsite',
+              socialMedia: 'passSocialMedia',
+              footer: 'cardFooterNote'
+            };
+            if (secMeta && typeof secMeta === 'object') {
+              Object.keys(metaIdMap).forEach(function(secKey) {
+                var m = secMeta[secKey];
+                var el = document.getElementById(metaIdMap[secKey]);
+                if (!m || !el) return;
+                var ox = m.offsetX || 0, oy = m.offsetY || 0, sc = (m.scale || 100) / 100, rot = m.rotation || 0;
+                if (ox !== 0 || oy !== 0 || sc !== 1 || rot !== 0) {
+                  el.style.transform = 'translate(' + ox + 'px,' + oy + 'px) scale(' + sc + ') rotate(' + rot + 'deg)';
+                }
+                if (m.widthPercent && m.widthPercent < 100) el.style.width = m.widthPercent + '%';
+                if (m.color) el.style.color = m.color;
+                if (m.fontFamily) el.style.fontFamily = m.fontFamily;
+                if (m.fontWeight) el.style.fontWeight = m.fontWeight;
+                if (m.fontStyle) el.style.fontStyle = m.fontStyle;
+                if (m.textDecoration) el.style.textDecoration = m.textDecoration;
+                if (m.textTransform) el.style.textTransform = m.textTransform;
+                if (m.textAlign) el.style.textAlign = m.textAlign;
+                if (m.lineHeight) el.style.lineHeight = m.lineHeight;
+                if (m.letterSpacing) el.style.letterSpacing = m.letterSpacing;
+                if (m.opacity !== undefined && m.opacity < 100) el.style.opacity = (m.opacity / 100).toFixed(2);
+                if (m.zIndex && m.zIndex !== 6) el.style.zIndex = m.zIndex;
+              });
+            }
+            var secBgs = <?= json_encode($sectionBackgrounds) ?>;
+            var map = {
+              'title': ['passTitle', 'passBadge'],
+              'names': ['passCoupleScript', 'passCelebrantName', 'passHostNames', 'passGuestName', 'passGuestOfHonour'],
+              'message': ['cardQuoteText'],
+              'dateTime': ['passMetaBox', 'passHeaderDateLine'],
+              'venue': ['passVenueName', 'passVenueAddress'],
+              'dressCode': ['passDressCodeSection'],
+              'additionalInfo': ['passContactInfo', 'passAdditionalInstructions', 'passEventWebsite', 'passSocialMedia', 'cardFooterNote'],
+              'guestCategory': ['passQrCategoryBadge', 'passSealBadge']
+            };
+            Object.keys(map).forEach(function(k) {
+              var cfg = secBgs && secBgs[k];
+              var css = 'transparent';
+              if (cfg && cfg.mode && cfg.mode !== 'transparent' && Number(cfg.opacity) > 0) {
+                if (cfg.mode === 'solid') css = hexToRgba(cfg.color1 || '#1C1917', cfg.opacity);
+                else if (cfg.mode === 'gradient') css = 'linear-gradient(135deg,' + hexToRgba(cfg.color1 || '#1C1917', cfg.opacity) + ',' + hexToRgba(cfg.color2 || '#B8955A', cfg.opacity) + ')';
+              }
+              map[k].forEach(function(id) {
+                var el = document.getElementById(id);
+                if (el) el.style.background = css;
+              });
+            });
+            var shadowMode = <?= json_encode($coverTextShadow) ?>;
+            var outlineMode = <?= json_encode($coverTextOutline) ?>;
+            var shadowCss = '';
+            if (shadowMode === 'soft') shadowCss = '0 2px 8px rgba(0,0,0,0.65), 0 1px 2px rgba(0,0,0,0.45)';
+            else if (shadowMode === 'strong') shadowCss = '0 2px 12px rgba(0,0,0,0.92), 0 1px 4px rgba(0,0,0,0.85), 0 0 18px rgba(0,0,0,0.55)';
+            else if (shadowMode === 'light') shadowCss = '0 2px 10px rgba(255,255,255,0.92), 0 1px 4px rgba(255,255,255,0.85), 0 0 14px rgba(255,255,255,0.65)';
+            var strokeCss = '';
+            if (outlineMode === 'dark') strokeCss = '0.55px rgba(15, 15, 20, 0.82)';
+            else if (outlineMode === 'light') strokeCss = '0.55px rgba(255, 255, 255, 0.85)';
+            else if (outlineMode === 'gold') strokeCss = '0.55px rgba(212, 175, 55, 0.85)';
+            document.querySelectorAll('#targetPassCard .pass-text-el').forEach(function(el) {
+              if (shadowCss) el.style.textShadow = shadowCss;
+              if (strokeCss) el.style.webkitTextStroke = strokeCss;
+            });
+          });
+        </script>
       </div>
 
     <?php endif; ?>
 
-    <!-- PASS ACTION CONTROLS & RSVP CARD -->
+    <!-- PASS ACTION CONTROLS -->
     <div class="card" style="padding:18px 20px;text-align:center;">
       <!-- Pass Status Pill -->
       <div style="display:flex;align-items:center;justify-content:center;gap:8px;margin-bottom:14px;">
@@ -915,15 +1167,6 @@ if (str_starts_with($bodyBg, '#') && strlen($bodyBg) === 7) {
             <?= svgIcon('ticket', 14) ?> VALID DIGITAL PASS &bull; <?= $pass['permitted_attendees'] ?> PERSON(S)
           </span>
         <?php endif; ?>
-      </div>
-
-      <!-- RSVP Section (Liquid Glass Reversible UI) -->
-      <div id="rsvpSection" style="margin-bottom:16px;">
-        <div id="rsvpCardContainer" style="background:var(--surface-3, #F7F7F8);border:1px solid var(--border, #E4E4E7);border-radius:14px;padding:14px 16px;transition:all 0.25s ease;">
-          <div id="rsvpContent">
-            <!-- Dynamic via renderRsvpUI -->
-          </div>
-        </div>
       </div>
 
       <!-- Action Buttons: Download Card PNG + Add to Calendar + Print -->
@@ -948,7 +1191,6 @@ if (str_starts_with($bodyBg, '#') && strlen($bodyBg) === 7) {
 
 <script>
 <?php if ($pass): ?>
-let currentRsvpState = <?= json_encode($pass['rsvp_response'] ?: 'pending') ?>;
 const passToken = <?= json_encode($pass['token']) ?>;
 let currentLang = localStorage.getItem('leula_pass_lang') || 'en';
 
@@ -960,16 +1202,6 @@ const I18N = {
     checked_in: "CHECKED IN",
     admitted_gate: "ADMITTED &bull; CHECKED IN AT GATE",
     valid_digital_pass: "VALID DIGITAL PASS &bull; <?= $pass['permitted_attendees'] ?> PERSON(S)",
-    rsvp_accepted: "You have accepted this invitation.",
-    rsvp_accepted_sub: "We look forward to welcoming you to the event.",
-    rsvp_declined: "You have declined this invitation.",
-    rsvp_declined_sub: "Plans changed? You can update your RSVP below.",
-    rsvp_prompt: "Please confirm your attendance",
-    rsvp_prompt_sub: "Let the event host know if you will be attending.",
-    btn_confirm: "Confirm Attending",
-    btn_decline: "Can't Make It",
-    btn_change_accepted: "Change to Accepted",
-    btn_change_declined: "Change to Declined",
     btn_download_png: "Download Card PNG",
     btn_calendar: "Add to Calendar (.ics)",
     btn_print: "Print Physical Card",
@@ -982,16 +1214,6 @@ const I18N = {
     checked_in: "UMESHAINGIA UKUMBINI",
     admitted_gate: "UMERUHUSIWA &bull; UMEHAKIKIWA GETINI",
     valid_digital_pass: "PASI HALISI YA KIDIJI TALI &bull; WATU <?= $pass['permitted_attendees'] ?>",
-    rsvp_accepted: "Umekubali mwaliko huu.",
-    rsvp_accepted_sub: "Tunatazamia kwa furaha kukukaribisha kwenye hafla hii.",
-    rsvp_declined: "Umekataa mwaliko huu.",
-    rsvp_declined_sub: "Mipango imebadilika? Unaweza kubadilisha majibu yako hapa chini.",
-    rsvp_prompt: "Tafadhali thibitisha mahudhurio yako",
-    rsvp_prompt_sub: "Mfahamishe mratibu wa hafla iwapo utaweza kuhudhuria.",
-    btn_confirm: "Thibitisha Kuhudhuria",
-    btn_decline: "Sitahudhuria",
-    btn_change_accepted: "Badilisha kuwa Umekubali",
-    btn_change_declined: "Badilisha kuwa Umekataa",
     btn_download_png: "Pakua Kadi (PNG)",
     btn_calendar: "Weka kwenye Kalenda (.ics)",
     btn_print: "Chapa Kadi ya Mwaliko",
@@ -1053,9 +1275,6 @@ function setLanguage(lang) {
 
   const btnPrint = document.getElementById('btnPrintCard');
   if (btnPrint) btnPrint.querySelector('span').textContent = t.btn_print;
-
-  // Re-render RSVP UI with new language
-  renderRsvpUI(currentRsvpState);
 }
 
 document.addEventListener('DOMContentLoaded', () => {
@@ -1082,106 +1301,6 @@ document.addEventListener('DOMContentLoaded', () => {
   // Initialize selected language
   setLanguage(currentLang);
 });
-
-function renderRsvpUI(state) {
-  currentRsvpState = state;
-  const content = document.getElementById('rsvpContent');
-  if (!content) return;
-  const t = I18N[currentLang] || I18N.en;
-
-  if (state === 'accepted') {
-    content.innerHTML = `
-      <div style="display:flex;align-items:center;justify-content:center;gap:6px;color:#059669;font-weight:700;font-size:0.88rem;margin-bottom:6px;">
-        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"/></svg>
-        <span>${t.rsvp_accepted}</span>
-      </div>
-      <p style="font-size:0.75rem;color:var(--text-muted, #71717A);margin:0 0 10px;">${t.rsvp_accepted_sub}</p>
-      <button type="button" class="btn btn-secondary btn-sm" onclick="handleRsvpChange('declined')" style="margin:0 auto;font-size:0.8rem;padding:6px 14px;border-color:rgba(220,38,38,0.25);color:var(--text-secondary, #52525B);">
-        <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
-        ${t.btn_change_declined}
-      </button>
-    `;
-  } else if (state === 'declined') {
-    content.innerHTML = `
-      <div style="display:flex;align-items:center;justify-content:center;gap:6px;color:#DC2626;font-weight:700;font-size:0.88rem;margin-bottom:6px;">
-        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
-        <span>${t.rsvp_declined}</span>
-      </div>
-      <p style="font-size:0.75rem;color:var(--text-muted, #71717A);margin:0 0 10px;">${t.rsvp_declined_sub}</p>
-      <button type="button" class="btn btn-primary btn-sm" onclick="handleRsvpChange('accepted')" style="margin:0 auto;font-size:0.8rem;padding:6px 14px;">
-        <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"/></svg>
-        ${t.btn_change_accepted}
-      </button>
-    `;
-  } else {
-    content.innerHTML = `
-      <div style="font-size:0.84rem;font-weight:700;color:var(--text-primary);margin-bottom:4px;">
-        ${t.rsvp_prompt}
-      </div>
-      <p style="font-size:0.75rem;color:var(--text-muted, #71717A);margin:0 0 10px;">${t.rsvp_prompt_sub}</p>
-      <div style="display:flex;gap:8px;justify-content:center;flex-wrap:wrap;">
-        <button type="button" class="btn btn-success btn-sm" onclick="handleRsvpChange('accepted')" style="padding:7px 16px;font-size:0.82rem;">
-          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"/></svg> ${t.btn_confirm}
-        </button>
-        <button type="button" class="btn btn-secondary btn-sm" onclick="handleRsvpChange('declined')" style="padding:7px 16px;font-size:0.82rem;">
-          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg> ${t.btn_decline}
-        </button>
-      </div>
-    `;
-  }
-}
-
-async function handleRsvpChange(newStatus) {
-  if (newStatus === currentRsvpState) return;
-
-  // If changing from an existing response, present modern confirmation dialog
-  if (currentRsvpState && currentRsvpState !== 'pending') {
-    const fromLabel = currentRsvpState.toUpperCase();
-    const toLabel = newStatus.toUpperCase();
-
-    const confirmed = await window.showConfirmDialog({
-      title: 'CHANGE RSVP?',
-      subtitle: 'Update your event attendance response',
-      message: `Your current response is <strong>${fromLabel}</strong>.<br><br>Are you sure you want to change it to <strong>${toLabel}</strong>?`,
-      confirmText: 'Confirm Change',
-      cancelText: 'Cancel',
-      type: newStatus === 'declined' ? 'warning' : 'primary'
-    });
-
-    if (!confirmed) return;
-  }
-
-  const container = document.getElementById('rsvpCardContainer');
-  if (container) {
-    container.style.opacity = '0.6';
-    container.style.pointerEvents = 'none';
-  }
-
-  try {
-    const res = await fetch('api/rsvp.php', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
-      body: `token=${encodeURIComponent(passToken)}&response=${encodeURIComponent(newStatus)}`
-    });
-    const data = await res.json();
-
-    if (data.success) {
-      // 1. Update the DOM immediately using verified server response (fixes sync discrepancy)
-      renderRsvpUI(data.response);
-      // 2. Display elegant Liquid Glass success notification
-      window.Toast.success(data.message || 'Your RSVP response has been saved successfully.');
-    } else {
-      window.Toast.error(data.message || 'Unable to update your RSVP. Please try again.');
-    }
-  } catch (err) {
-    window.Toast.error('Network communication error. Please try again.');
-  } finally {
-    if (container) {
-      container.style.opacity = '1';
-      container.style.pointerEvents = 'auto';
-    }
-  }
-}
 
 function downloadPassCard() {
   const target = document.getElementById('targetPassCard');

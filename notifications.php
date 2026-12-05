@@ -19,21 +19,14 @@ $systemAlerts = [
     [
         'title' => 'Gate Verification Stations Online',
         'message' => 'Check-in terminals connected with real-time anti-passback and reversal logging.',
-        'time' => 'Live Telemetry',
+        'time' => 'Live',
         'type' => 'success',
         'icon' => 'check-circle'
     ],
     [
-        'title' => 'Reversible RSVP Protocol Active',
-        'message' => 'Guests can seamlessly update their attendance responses (Accepted ⇄ Declined) with instant database sync.',
-        'time' => 'Active',
-        'type' => 'info',
-        'icon' => 'message'
-    ],
-    [
         'title' => 'Anti-Passback Duplicate Enforcement',
-        'message' => 'Duplicate scan enforcement is active across all gates. Duplicate passes trigger red alerts with one-click authorized reversal.',
-        'time' => 'Security Active',
+        'message' => 'Duplicate scan enforcement is active across all gates.',
+        'time' => 'Active',
         'type' => 'warning',
         'icon' => 'shield'
     ]
@@ -45,8 +38,8 @@ require_once __DIR__ . '/includes/header.php';
 <!-- Page Header -->
 <div class="page-header">
   <div>
-    <h1 class="page-title">Notifications & Security Audit Trail</h1>
-    <p class="page-subtitle">Historical log of RSVP adjustments, gate admissions, check-in reversals, and administrative events</p>
+    <h1 class="page-title">Activity &amp; Audit Trail</h1>
+    <p class="page-subtitle">Gate admissions, check-in reversals, and event management activity</p>
   </div>
   <div class="page-actions">
     <button type="button" class="btn btn-secondary" onclick="window.Toast.success('All system notifications marked as reviewed.')">
@@ -86,7 +79,7 @@ require_once __DIR__ . '/includes/header.php';
   <div class="card-header" style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:12px;">
     <div>
       <h3 class="card-title">Action History & Reversible Audit Trail</h3>
-      <p class="card-subtitle">Permanent audit log preserving RSVP updates, check-ins, reversals, and user changes</p>
+      <p class="card-subtitle">Audit log preserving gate check-ins, reversals, and account activity</p>
     </div>
     <div class="search-box" style="max-width:260px;">
       <?= svgIcon('search', 14) ?>
@@ -108,7 +101,7 @@ require_once __DIR__ . '/includes/header.php';
       <tbody>
         <?php if (empty($auditLogs)): ?>
           <tr class="empty-row">
-            <td colspan="5">No audit log entries recorded yet. Actions like RSVP changes and gate check-ins will appear here.</td>
+            <td colspan="5">No audit log entries recorded yet. Gate check-ins and reversals will appear here.</td>
           </tr>
         <?php else: ?>
           <?php foreach ($auditLogs as $log): 
@@ -120,9 +113,6 @@ require_once __DIR__ . '/includes/header.php';
             } elseif (str_contains($log['event_type'], 'GATE_CHECKIN')) {
                 $badgeColor = '#059669';
                 $badgeBg = 'rgba(5,150,105,0.12)';
-            } elseif (str_contains($log['event_type'], 'RSVP')) {
-                $badgeColor = '#2563EB';
-                $badgeBg = 'rgba(37,99,235,0.12)';
             }
           ?>
             <tr>

@@ -2943,7 +2943,7 @@ const TEMPLATE_LAYOUT_SPECS = {
       { id: 'dec_1', motif: 'ivory_bloom_cluster', label: 'Ivory Floral Cluster', x: 18, y: 24, w: 86, h: 86, rotation: 0 },
       { id: 'dec_2', motif: 'gold_olive_sprig', label: 'Botanical Sprig', x: 22, y: 78, w: 72, h: 72, rotation: 15 }
     ],
-    fields: { hostNames: 'Together with the Mensah & Laurent Families', rsvp: 'RSVP by November 1, 2026', fullAddress: 'Oceanfront Palm Gardens, Dar es Salaam', endTime: '23:30 EAT', socialMedia: '#AmeliaAndSebastian2026' }
+    fields: { hostNames: 'Together with the Mensah & Laurent Families', fullAddress: 'Oceanfront Palm Gardens, Dar es Salaam', endTime: '23:30 EAT', socialMedia: '#AmeliaAndSebastian2026' }
   },
   wedding_champagne_romance: {
     composition: 'diagonal-cascade',
@@ -2956,7 +2956,7 @@ const TEMPLATE_LAYOUT_SPECS = {
       { id: 'dec_1', motif: 'ivory_bloom_cluster', label: 'Champagne Peony', x: 20, y: 16, w: 84, h: 84, rotation: -10 },
       { id: 'dec_2', motif: 'ivory_bloom_cluster', label: 'Lower Floral Spray', x: 80, y: 84, w: 82, h: 82, rotation: 165 }
     ],
-    fields: { hostNames: 'Mr. & Mrs. Kensington cordially invite you', rsvp: 'Kindly respond by Oct 30, 2026', fullAddress: 'The Grand Champagne Conservatory, Nairobi', endTime: '00:00 EAT', eventWebsite: 'www.claireandjulian.wedding' }
+    fields: { hostNames: 'Mr. & Mrs. Kensington cordially invite you', fullAddress: 'The Grand Champagne Conservatory, Nairobi', endTime: '00:00 EAT', eventWebsite: 'www.claireandjulian.wedding' }
   },
   wedding_blush_petals: {
     composition: 'garland-frame',
@@ -2969,7 +2969,7 @@ const TEMPLATE_LAYOUT_SPECS = {
       { id: 'dec_1', motif: 'blush_rose_duo', label: 'Top Blush Rose Garland', x: 50, y: 10, w: 96, h: 72, rotation: 0 },
       { id: 'dec_2', motif: 'blush_rose_duo', label: 'Bottom Rose Sprig', x: 50, y: 92, w: 88, h: 68, rotation: 180 }
     ],
-    fields: { hostNames: 'With joyful hearts, the Rossi & Beaumont Families', rsvp: 'RSVP by Nov 5, 2026', fullAddress: 'Villa Rosa Kempinski Rose Pavilion', endTime: '23:00 EAT', socialMedia: '#IsabellaWedsTheodore' }
+    fields: { hostNames: 'With joyful hearts, the Rossi & Beaumont Families', fullAddress: 'Villa Rosa Kempinski Rose Pavilion', endTime: '23:00 EAT', socialMedia: '#IsabellaWedsTheodore' }
   },
   wedding_white_orchid: {
     composition: 'asymmetrical-left',
@@ -2982,7 +2982,7 @@ const TEMPLATE_LAYOUT_SPECS = {
       { id: 'dec_1', motif: 'orchid_blossom', label: 'Phalaenopsis Orchid', x: 82, y: 28, w: 84, h: 84, rotation: -12 },
       { id: 'dec_2', motif: 'orchid_blossom', label: 'Lower Orchid Stem', x: 80, y: 62, w: 74, h: 74, rotation: 18 }
     ],
-    fields: { hostNames: 'Dr. & Mrs. Alastair Vance request your presence', rsvp: 'RSVP by Nov 8, 2026', fullAddress: 'The White Glasshouse Botanical Sanctuary', endTime: '22:30 EAT', contactInfo: 'concierge@celesteandgabriel.com' }
+    fields: { hostNames: 'Dr. & Mrs. Alastair Vance request your presence', fullAddress: 'The White Glasshouse Botanical Sanctuary', endTime: '22:30 EAT', contactInfo: 'concierge@celesteandgabriel.com' }
   },
   wedding_golden_botanical: {
     composition: 'diagonal-cascade',
@@ -2995,7 +2995,7 @@ const TEMPLATE_LAYOUT_SPECS = {
       { id: 'dec_1', motif: 'gold_olive_sprig', label: '24k Gold Leaf Branch', x: 20, y: 18, w: 86, h: 86, rotation: -8 },
       { id: 'dec_2', motif: 'gold_olive_sprig', label: 'Lower Gold Foliage', x: 82, y: 80, w: 82, h: 82, rotation: 165 }
     ],
-    fields: { hostNames: 'Lord & Lady Sterling invite you to celebrate', rsvp: 'RSVP by Nov 2, 2026', fullAddress: 'Gilded Conservatory Hall, Serena Hotel', endTime: '23:55 EAT', additionalInstructions: 'Valet reception at the Golden Porte-Cochère' }
+    fields: { hostNames: 'Lord & Lady Sterling invite you to celebrate', fullAddress: 'Gilded Conservatory Hall, Serena Hotel', endTime: '23:55 EAT', additionalInstructions: 'Valet reception at the Golden Porte-Cochère' }
   },
   wedding_beige_elegance: {
     composition: 'asymmetrical-left',
@@ -3008,7 +3008,7 @@ const TEMPLATE_LAYOUT_SPECS = {
       { id: 'dec_1', motif: 'pampas_plume', label: 'Cashmere Botanical Plume', x: 82, y: 34, w: 84, h: 84, rotation: 8 },
       { id: 'dec_2', motif: 'ivory_bloom_cluster', label: 'Beige Bloom Cluster', x: 78, y: 76, w: 78, h: 78, rotation: -20 }
     ],
-    fields: { hostNames: 'Together with their loving parents', rsvp: 'RSVP before Nov 10, 2026', fullAddress: 'The Sand & Stone Courtyard, Zanzibar', endTime: '23:00 EAT', eventWebsite: 'www.elodieandnathaniel.com' }
+    fields: { hostNames: 'Together with their loving parents', fullAddress: 'The Sand & Stone Courtyard, Zanzibar', endTime: '23:00 EAT', eventWebsite: 'www.elodieandnathaniel.com' }
   },
   wedding_rose_garden: {
     composition: 'royal-medallion',
@@ -3021,7 +3021,7 @@ const TEMPLATE_LAYOUT_SPECS = {
       { id: 'dec_1', motif: 'blush_rose_duo', label: 'English Garden Roses Left', x: 18, y: 20, w: 82, h: 82, rotation: -15 },
       { id: 'dec_2', motif: 'blush_rose_duo', label: 'English Garden Roses Right', x: 82, y: 80, w: 82, h: 82, rotation: 165 }
     ],
-    fields: { hostNames: 'Sir Arthur & Lady Montgomery request your company', rsvp: 'RSVP by Nov 3, 2026', fullAddress: 'Kensington Rose Manor & Orangerie', endTime: '23:00 EAT', socialMedia: '#GenevieveAndWilliam' }
+    fields: { hostNames: 'Sir Arthur & Lady Montgomery request your company', fullAddress: 'Kensington Rose Manor & Orangerie', endTime: '23:00 EAT', socialMedia: '#GenevieveAndWilliam' }
   },
   wedding_magnolia_dreams: {
     composition: 'asymmetrical-right',
@@ -3034,7 +3034,7 @@ const TEMPLATE_LAYOUT_SPECS = {
       { id: 'dec_1', motif: 'ivory_bloom_cluster', label: 'Southern Magnolia Branch', x: 22, y: 26, w: 90, h: 90, rotation: 5 },
       { id: 'dec_2', motif: 'gold_olive_sprig', label: 'Russet Magnolia Leaves', x: 24, y: 76, w: 78, h: 78, rotation: -15 }
     ],
-    fields: { hostNames: 'Mr. & Mrs. Beauregard invite you to share their joy', rsvp: 'RSVP by Nov 4, 2026', fullAddress: 'Magnolia Lawn & Veranda Estate', endTime: '22:30 EAT', contactInfo: 'rsvp@claraandaugustine.com' }
+    fields: { hostNames: 'Mr. & Mrs. Beauregard invite you to share their joy', fullAddress: 'Magnolia Lawn & Veranda Estate', endTime: '22:30 EAT', contactInfo: 'concierge@claraandaugustine.com' }
   },
   wedding_vintage_floral: {
     composition: 'garland-frame',
@@ -3047,7 +3047,7 @@ const TEMPLATE_LAYOUT_SPECS = {
       { id: 'dec_1', motif: 'baroque_corner', label: 'Vintage Filigree Corner', x: 16, y: 14, w: 72, h: 72, rotation: 0 },
       { id: 'dec_2', motif: 'ivory_bloom_cluster', label: 'Etched Parchment Rose', x: 82, y: 82, w: 78, h: 78, rotation: 180 }
     ],
-    fields: { hostNames: 'In the spirit of timeless tradition, our families', rsvp: 'RSVP by Oct 28, 2026', fullAddress: 'The Historic Library & Heritage Chapel', endTime: '23:00 EAT', additionalInstructions: 'Carriages depart at midnight' }
+    fields: { hostNames: 'In the spirit of timeless tradition, our families', fullAddress: 'The Historic Library & Heritage Chapel', endTime: '23:00 EAT', additionalInstructions: 'Carriages depart at midnight' }
   },
   wedding_soft_peony: {
     composition: 'garland-frame',
@@ -3060,7 +3060,7 @@ const TEMPLATE_LAYOUT_SPECS = {
       { id: 'dec_1', motif: 'blush_rose_duo', label: 'Lush Peony Crown', x: 24, y: 14, w: 86, h: 86, rotation: -8 },
       { id: 'dec_2', motif: 'blush_rose_duo', label: 'Lower Peony Bouquet', x: 76, y: 86, w: 86, h: 86, rotation: 170 }
     ],
-    fields: { hostNames: 'Together with their parents, Seraphina & Dominic', rsvp: 'RSVP by Nov 6, 2026', fullAddress: 'The Peony Glasshouse & Champagne Lawn', endTime: '23:30 EAT', socialMedia: '#SeraphinaAndDominic' }
+    fields: { hostNames: 'Together with their parents, Seraphina & Dominic', fullAddress: 'The Peony Glasshouse & Champagne Lawn', endTime: '23:30 EAT', socialMedia: '#SeraphinaAndDominic' }
   },
 
   // --- COLLECTION B: MINIMALIST AND EDITORIAL (11-20) ---
@@ -3074,7 +3074,7 @@ const TEMPLATE_LAYOUT_SPECS = {
     motifs: [
       { id: 'dec_1', motif: 'gold_olive_sprig', label: 'Fine Hairline Accent', x: 50, y: 12, w: 68, h: 42, rotation: 0 }
     ],
-    fields: { hostNames: 'Camille & Henrik invite you to their wedding', rsvp: 'RSVP by Nov 10, 2026', fullAddress: 'The Modernist Pavilion, Masaki', endTime: '23:00 EAT', eventWebsite: 'www.camillehenrik.studio' }
+    fields: { hostNames: 'Camille & Henrik invite you to their wedding', fullAddress: 'The Modernist Pavilion, Masaki', endTime: '23:00 EAT', eventWebsite: 'www.camillehenrik.studio' }
   },
   minimal_the_editorial: {
     composition: 'editorial-magazine',
@@ -3086,7 +3086,7 @@ const TEMPLATE_LAYOUT_SPECS = {
     motifs: [
       { id: 'dec_1', motif: 'sunburst_medallion', label: 'Editorial Seal', x: 84, y: 14, w: 54, h: 54, rotation: 0 }
     ],
-    fields: { hostNames: 'THE AUTUMN / WINTER MATRIMONY ISSUE', rsvp: 'RSVP to the Concierge by Nov 12', fullAddress: 'Museum of Contemporary Art Gallery Hall', endTime: '01:00 EAT', socialMedia: '#VogueVowsMargauxLeo' }
+    fields: { hostNames: 'THE AUTUMN / WINTER MATRIMONY ISSUE', fullAddress: 'Museum of Contemporary Art Gallery Hall', endTime: '01:00 EAT', socialMedia: '#VogueVowsMargauxLeo' }
   },
   minimal_minimal_black: {
     composition: 'editorial-magazine',
@@ -3098,7 +3098,7 @@ const TEMPLATE_LAYOUT_SPECS = {
     motifs: [
       { id: 'dec_1', motif: 'baroque_corner', label: 'Obsidian Gold Corner', x: 16, y: 14, w: 62, h: 62, rotation: 0 }
     ],
-    fields: { hostNames: 'An Evening of Midnight Luxury', rsvp: 'Private Guestlist RSVP Required', fullAddress: 'The Obsidian Rooftop Penthouse', endTime: '02:00 EAT', additionalInstructions: 'Present digital pass at private elevator' }
+    fields: { hostNames: 'An Evening of Midnight Luxury', fullAddress: 'The Obsidian Rooftop Penthouse', endTime: '02:00 EAT', additionalInstructions: 'Present digital pass at private elevator' }
   },
   minimal_soft_typography: {
     composition: 'minimalist-grid',
@@ -3110,7 +3110,7 @@ const TEMPLATE_LAYOUT_SPECS = {
     motifs: [
       { id: 'dec_1', motif: 'eucalyptus_stem', label: 'Minimalist Leaf Accent', x: 20, y: 82, w: 64, h: 64, rotation: -12 }
     ],
-    fields: { hostNames: 'Intimate Dinner & Vows hosted by our families', rsvp: 'Kindly reply by Nov 8, 2026', fullAddress: 'The Linen & Olive Courtyard Studio', endTime: '22:30 EAT', contactInfo: 'hello@eloiseandfelix.com' }
+    fields: { hostNames: 'Intimate Dinner & Vows hosted by our families', fullAddress: 'The Linen & Olive Courtyard Studio', endTime: '22:30 EAT', contactInfo: 'hello@eloiseandfelix.com' }
   },
   minimal_modern_arch: {
     composition: 'arch-alcove',
@@ -3123,7 +3123,7 @@ const TEMPLATE_LAYOUT_SPECS = {
       { id: 'dec_1', motif: 'sunburst_medallion', label: 'Terracotta Sun Crest', x: 50, y: 12, w: 58, h: 58, rotation: 0 },
       { id: 'dec_2', motif: 'gold_olive_sprig', label: 'Villa Olive Sprig', x: 22, y: 82, w: 68, h: 68, rotation: 20 }
     ],
-    fields: { hostNames: 'Beneath the Villa Arches', rsvp: 'RSVP by Nov 5, 2026', fullAddress: 'Villa Terracotta Cloisters & Wine Cellar', endTime: '23:30 EAT', socialMedia: '#SiennaAndMatteo' }
+    fields: { hostNames: 'Beneath the Villa Arches', fullAddress: 'Villa Terracotta Cloisters & Wine Cellar', endTime: '23:30 EAT', socialMedia: '#SiennaAndMatteo' }
   },
   minimal_the_monogram: {
     composition: 'royal-medallion',
@@ -3135,7 +3135,7 @@ const TEMPLATE_LAYOUT_SPECS = {
     motifs: [
       { id: 'dec_1', motif: 'royal_crest_emblem', label: 'Heraldic Monogram Ring', x: 50, y: 14, w: 64, h: 64, rotation: 0 }
     ],
-    fields: { hostNames: 'The House of Lavinia & Edward', rsvp: 'RSVP before Nov 1, 2026', fullAddress: 'The Estate Orangery & Grand Lawn', endTime: '00:00 EAT', eventWebsite: 'www.laviniaandedward.com' }
+    fields: { hostNames: 'The House of Lavinia & Edward', fullAddress: 'The Estate Orangery & Grand Lawn', endTime: '00:00 EAT', eventWebsite: 'www.laviniaandedward.com' }
   },
   minimal_minimal_beige: {
     composition: 'minimalist-grid',
@@ -3147,7 +3147,7 @@ const TEMPLATE_LAYOUT_SPECS = {
     motifs: [
       { id: 'dec_1', motif: 'pampas_plume', label: 'Minimalist Reed Sprig', x: 22, y: 84, w: 66, h: 66, rotation: -10 }
     ],
-    fields: { hostNames: 'An Intimate Coastal Sanctuary Gathering', rsvp: 'RSVP by Nov 9, 2026', fullAddress: 'Dune House Sanctuary, Kilifi Coast', endTime: '22:00 EAT', contactInfo: 'rsvp@noemiandsoren.com' }
+    fields: { hostNames: 'An Intimate Coastal Sanctuary Gathering', fullAddress: 'Dune House Sanctuary, Kilifi Coast', endTime: '22:00 EAT', contactInfo: 'concierge@noemiandsoren.com' }
   },
   minimal_classic_white: {
     composition: 'minimalist-grid',
@@ -3159,7 +3159,7 @@ const TEMPLATE_LAYOUT_SPECS = {
     motifs: [
       { id: 'dec_1', motif: 'baroque_corner', label: 'Fine Engraved Corner', x: 16, y: 14, w: 58, h: 58, rotation: 0 }
     ],
-    fields: { hostNames: 'Mr. & Mrs. Charles Cavendish request your presence', rsvp: 'RSVP by Nov 1, 2026', fullAddress: 'St. Alban Cathedral & The Ivory Ballroom', endTime: '22:30 EAT', additionalInstructions: 'Ceremony commences promptly at 14:00' }
+    fields: { hostNames: 'Mr. & Mrs. Charles Cavendish request your presence', fullAddress: 'St. Alban Cathedral & The Ivory Ballroom', endTime: '22:30 EAT', additionalInstructions: 'Ceremony commences promptly at 14:00' }
   },
   minimal_contemporary_line: {
     composition: 'asymmetrical-left',
@@ -3171,7 +3171,7 @@ const TEMPLATE_LAYOUT_SPECS = {
     motifs: [
       { id: 'dec_1', motif: 'gold_olive_sprig', label: 'Geometric Line Accent', x: 80, y: 30, w: 72, h: 72, rotation: 15 }
     ],
-    fields: { hostNames: 'Modern Soirée & Sculpture Garden Reception', rsvp: 'RSVP by Nov 11, 2026', fullAddress: 'Contemporary Art Foundation Terrace', endTime: '23:30 EAT', eventWebsite: 'www.ariaandbastian.art' }
+    fields: { hostNames: 'Modern Soirée & Sculpture Garden Reception', fullAddress: 'Contemporary Art Foundation Terrace', endTime: '23:30 EAT', eventWebsite: 'www.ariaandbastian.art' }
   },
   minimal_timeless_elegance: {
     composition: 'minimalist-grid',
@@ -3183,7 +3183,7 @@ const TEMPLATE_LAYOUT_SPECS = {
     motifs: [
       { id: 'dec_1', motif: 'royal_crest_emblem', label: 'Engraved Crest', x: 50, y: 12, w: 56, h: 56, rotation: 0 }
     ],
-    fields: { hostNames: 'The Honour of Your Presence is Requested', rsvp: 'RSVP by Oct 29, 2026', fullAddress: 'Symphony Hall Grand Foyer, Dar es Salaam', endTime: '23:45 EAT', contactInfo: 'protocol@symphonygala.org' }
+    fields: { hostNames: 'The Honour of Your Presence is Requested', fullAddress: 'Symphony Hall Grand Foyer, Dar es Salaam', endTime: '23:45 EAT', contactInfo: 'protocol@symphonygala.org' }
   },
 
   // --- COLLECTION C: BOTANICAL AND NATURE (21-30) ---
@@ -3198,7 +3198,7 @@ const TEMPLATE_LAYOUT_SPECS = {
       { id: 'dec_1', motif: 'eucalyptus_stem', label: 'Silver-Dollar Eucalyptus', x: 20, y: 24, w: 88, h: 88, rotation: 8 },
       { id: 'dec_2', motif: 'eucalyptus_stem', label: 'Lower Sage Branch', x: 24, y: 76, w: 78, h: 78, rotation: -18 }
     ],
-    fields: { hostNames: 'Surrounded by Evergreen Grace', rsvp: 'RSVP by Nov 5, 2026', fullAddress: 'The Glass Botanical Atrium, Arusha', endTime: '22:30 EAT', socialMedia: '#OliviaAndHarrison' }
+    fields: { hostNames: 'Surrounded by Evergreen Grace', fullAddress: 'The Glass Botanical Atrium, Arusha', endTime: '22:30 EAT', socialMedia: '#OliviaAndHarrison' }
   },
   nature_olive_branch: {
     composition: 'asymmetrical-left',
@@ -3211,7 +3211,7 @@ const TEMPLATE_LAYOUT_SPECS = {
       { id: 'dec_1', motif: 'gold_olive_sprig', label: 'Mediterranean Olive Branch', x: 80, y: 26, w: 86, h: 86, rotation: -12 },
       { id: 'dec_2', motif: 'gold_olive_sprig', label: 'Lower Olive Leaf Sprig', x: 78, y: 76, w: 74, h: 74, rotation: 22 }
     ],
-    fields: { hostNames: 'Peace, Devotion & Tuscan Hospitality', rsvp: 'RSVP by Nov 3, 2026', fullAddress: 'The Olive Grove Courtyard & Vineyard', endTime: '23:30 EAT', eventWebsite: 'www.sofiaandlorenzo.it' }
+    fields: { hostNames: 'Peace, Devotion & Tuscan Hospitality', fullAddress: 'The Olive Grove Courtyard & Vineyard', endTime: '23:30 EAT', eventWebsite: 'www.sofiaandlorenzo.it' }
   },
   nature_wildflower_story: {
     composition: 'diagonal-cascade',
@@ -3224,7 +3224,7 @@ const TEMPLATE_LAYOUT_SPECS = {
       { id: 'dec_1', motif: 'ivory_bloom_cluster', label: 'Meadow Chamomile Sprig', x: 20, y: 84, w: 80, h: 80, rotation: 12 },
       { id: 'dec_2', motif: 'blush_rose_duo', label: 'Wildflower Bouquet', x: 80, y: 84, w: 80, h: 80, rotation: -12 }
     ],
-    fields: { hostNames: 'Where Wildflowers Bloom, Our Story Begins', rsvp: 'RSVP by Nov 7, 2026', fullAddress: 'Highland Meadow Pavilion, Lushoto', endTime: '21:30 EAT', socialMedia: '#FreyaAndJasper' }
+    fields: { hostNames: 'Where Wildflowers Bloom, Our Story Begins', fullAddress: 'Highland Meadow Pavilion, Lushoto', endTime: '21:30 EAT', socialMedia: '#FreyaAndJasper' }
   },
   nature_pampas_romance: {
     composition: 'asymmetrical-right',
@@ -3237,7 +3237,7 @@ const TEMPLATE_LAYOUT_SPECS = {
       { id: 'dec_1', motif: 'pampas_plume', label: 'Feathery Pampas Plumes', x: 22, y: 26, w: 92, h: 92, rotation: 6 },
       { id: 'dec_2', motif: 'pampas_plume', label: 'Lower Pampas Spray', x: 24, y: 76, w: 82, h: 82, rotation: -14 }
     ],
-    fields: { hostNames: 'Under the Golden Desert Sunset', rsvp: 'RSVP by Nov 6, 2026', fullAddress: 'Sunset Dune Terrace & Luxury Camp', endTime: '23:00 EAT', socialMedia: '#AureliaAndCassian' }
+    fields: { hostNames: 'Under the Golden Desert Sunset', fullAddress: 'Sunset Dune Terrace & Luxury Camp', endTime: '23:00 EAT', socialMedia: '#AureliaAndCassian' }
   },
   nature_garden_whisper: {
     composition: 'garland-frame',
@@ -3250,7 +3250,7 @@ const TEMPLATE_LAYOUT_SPECS = {
       { id: 'dec_1', motif: 'eucalyptus_stem', label: 'Trailing Garden Vine', x: 20, y: 16, w: 84, h: 84, rotation: -10 },
       { id: 'dec_2', motif: 'ivory_bloom_cluster', label: 'Gardenia & Fern Cluster', x: 80, y: 84, w: 82, h: 82, rotation: 165 }
     ],
-    fields: { hostNames: 'Amidst Trailing Vines & Fragrant Blossoms', rsvp: 'RSVP by Nov 4, 2026', fullAddress: 'The Walled Secret Garden Conservatory', endTime: '22:30 EAT', contactInfo: 'garden@linneaandtheo.com' }
+    fields: { hostNames: 'Amidst Trailing Vines & Fragrant Blossoms', fullAddress: 'The Walled Secret Garden Conservatory', endTime: '22:30 EAT', contactInfo: 'garden@linneaandtheo.com' }
   },
   nature_tropical_leaves: {
     composition: 'asymmetrical-left',
@@ -3263,7 +3263,7 @@ const TEMPLATE_LAYOUT_SPECS = {
       { id: 'dec_1', motif: 'eucalyptus_stem', label: 'Tropical Palm & Monstera', x: 80, y: 24, w: 88, h: 88, rotation: -15 },
       { id: 'dec_2', motif: 'gold_olive_sprig', label: 'Golden Palm Frond', x: 80, y: 78, w: 80, h: 80, rotation: 160 }
     ],
-    fields: { hostNames: 'Island Breeze & Oceanfront Vows', rsvp: 'RSVP by Nov 2, 2026', fullAddress: 'Mnemba Island Private Beach Villa, Zanzibar', endTime: '23:30 EAT', additionalInstructions: 'Boat transfer departs Stone Town pier at 15:30' }
+    fields: { hostNames: 'Island Breeze & Oceanfront Vows', fullAddress: 'Mnemba Island Private Beach Villa, Zanzibar', endTime: '23:30 EAT', additionalInstructions: 'Boat transfer departs Stone Town pier at 15:30' }
   },
   nature_greenhouse: {
     composition: 'arch-alcove',
@@ -3276,7 +3276,7 @@ const TEMPLATE_LAYOUT_SPECS = {
       { id: 'dec_1', motif: 'eucalyptus_stem', label: 'Conservatory Fern Left', x: 18, y: 82, w: 76, h: 76, rotation: 15 },
       { id: 'dec_2', motif: 'eucalyptus_stem', label: 'Conservatory Fern Right', x: 82, y: 82, w: 76, h: 76, rotation: -15 }
     ],
-    fields: { hostNames: 'Beneath the Wrought-Iron & Glass Dome', rsvp: 'RSVP by Nov 6, 2026', fullAddress: 'The Royal Palm Glasshouse & Orangerie', endTime: '00:00 EAT', eventWebsite: 'www.beatriceandhugo.uk' }
+    fields: { hostNames: 'Beneath the Wrought-Iron & Glass Dome', fullAddress: 'The Royal Palm Glasshouse & Orangerie', endTime: '00:00 EAT', eventWebsite: 'www.beatriceandhugo.uk' }
   },
   nature_lavender_dreams: {
     composition: 'diagonal-cascade',
@@ -3289,7 +3289,7 @@ const TEMPLATE_LAYOUT_SPECS = {
       { id: 'dec_1', motif: 'ivory_bloom_cluster', label: 'Fragrant Lavender Bundle', x: 20, y: 80, w: 78, h: 78, rotation: 10 },
       { id: 'dec_2', motif: 'ivory_bloom_cluster', label: 'Right Lavender Sprig', x: 80, y: 20, w: 78, h: 78, rotation: -160 }
     ],
-    fields: { hostNames: 'Scents of Lavender & Provence Twilight', rsvp: 'RSVP by Nov 8, 2026', fullAddress: 'Château de Lavande Courtyard', endTime: '23:00 EAT', socialMedia: '#DelphineAndLuc' }
+    fields: { hostNames: 'Scents of Lavender & Provence Twilight', fullAddress: 'Château de Lavande Courtyard', endTime: '23:00 EAT', socialMedia: '#DelphineAndLuc' }
   },
   nature_autumn_botanicals: {
     composition: 'diagonal-cascade',
@@ -3302,7 +3302,7 @@ const TEMPLATE_LAYOUT_SPECS = {
       { id: 'dec_1', motif: 'gold_olive_sprig', label: 'Amber Maple & Oak Branch', x: 20, y: 18, w: 84, h: 84, rotation: 0 },
       { id: 'dec_2', motif: 'pampas_plume', label: 'Autumn Harvest Plume', x: 80, y: 82, w: 84, h: 84, rotation: 170 }
     ],
-    fields: { hostNames: 'Golden Leaves & Candlelit Harvest Feast', rsvp: 'RSVP by Oct 25, 2026', fullAddress: 'The Hearthstone Barn & Vineyard Cellars', endTime: '23:30 EAT', contactInfo: 'rsvp@hazelideon.com' }
+    fields: { hostNames: 'Golden Leaves & Candlelit Harvest Feast', fullAddress: 'The Hearthstone Barn & Vineyard Cellars', endTime: '23:30 EAT', contactInfo: 'concierge@hazelideon.com' }
   },
   nature_forest_elegance: {
     composition: 'celebration-showcase',
@@ -3315,7 +3315,7 @@ const TEMPLATE_LAYOUT_SPECS = {
       { id: 'dec_1', motif: 'gold_olive_sprig', label: 'Gilded Forest Fern', x: 18, y: 22, w: 82, h: 82, rotation: -10 },
       { id: 'dec_2', motif: 'eucalyptus_stem', label: 'Deep Pine Foliage', x: 82, y: 78, w: 82, h: 82, rotation: 165 }
     ],
-    fields: { hostNames: 'Beneath the Ancient Canopy & Starlight', rsvp: 'RSVP by Nov 3, 2026', fullAddress: 'The Emerald Woodland Lodge & Glass Pavilion', endTime: '00:00 EAT', additionalInstructions: 'Lantern-lit pathway guides guests from main gate' }
+    fields: { hostNames: 'Beneath the Ancient Canopy & Starlight', fullAddress: 'The Emerald Woodland Lodge & Glass Pavilion', endTime: '00:00 EAT', additionalInstructions: 'Lantern-lit pathway guides guests from main gate' }
   },
 
   // --- COLLECTION D: LUXURY AND CLASSIC (31-38) ---
@@ -3330,7 +3330,7 @@ const TEMPLATE_LAYOUT_SPECS = {
       { id: 'dec_1', motif: 'baroque_corner', label: '24k Gold Baroque Corner TL', x: 16, y: 14, w: 72, h: 72, rotation: 0 },
       { id: 'dec_2', motif: 'royal_crest_emblem', label: 'Imperial Sovereign Crest', x: 50, y: 12, w: 62, h: 62, rotation: 0 }
     ],
-    fields: { hostNames: 'By Command of The Royal Families', rsvp: 'Protocol RSVP Required by Oct 28', fullAddress: 'The Imperial Ballroom, Kilimanjaro Kempinski', endTime: '01:00 EAT', additionalInstructions: 'Admittance strictly by verified QR Pass & VVIP Seal' }
+    fields: { hostNames: 'By Command of The Royal Families', fullAddress: 'The Imperial Ballroom, Kilimanjaro Kempinski', endTime: '01:00 EAT', additionalInstructions: 'Admittance strictly by verified QR Pass & VVIP Seal' }
   },
   classic_royal_champagne: {
     composition: 'royal-medallion',
@@ -3343,7 +3343,7 @@ const TEMPLATE_LAYOUT_SPECS = {
       { id: 'dec_1', motif: 'royal_crest_emblem', label: 'Royal Crown & Laurel', x: 50, y: 13, w: 66, h: 66, rotation: 0 },
       { id: 'dec_2', motif: 'gold_olive_sprig', label: 'Champagne Gold Laurel', x: 80, y: 80, w: 74, h: 74, rotation: 160 }
     ],
-    fields: { hostNames: 'Their Royal Highnesses & Families', rsvp: 'RSVP to the Lord Chamberlain Office', fullAddress: 'Palace Versailles Hall & Grand Terrace', endTime: '00:30 EAT', contactInfo: 'chancery@royalchampagne.org' }
+    fields: { hostNames: 'Their Royal Highnesses & Families', fullAddress: 'Palace Versailles Hall & Grand Terrace', endTime: '00:30 EAT', contactInfo: 'chancery@royalchampagne.org' }
   },
   classic_marble_luxury: {
     composition: 'minimalist-grid',
@@ -3355,7 +3355,7 @@ const TEMPLATE_LAYOUT_SPECS = {
     motifs: [
       { id: 'dec_1', motif: 'sunburst_medallion', label: 'Geometric Gold Foil Star', x: 20, y: 18, w: 68, h: 68, rotation: 15 }
     ],
-    fields: { hostNames: 'Architectural Luxury & Fine Dining', rsvp: 'RSVP by Nov 6, 2026', fullAddress: 'The Carrara Marble Rotunda & Gallery', endTime: '23:55 EAT', eventWebsite: 'www.anastasiaandnikolai.luxury' }
+    fields: { hostNames: 'Architectural Luxury & Fine Dining', fullAddress: 'The Carrara Marble Rotunda & Gallery', endTime: '23:55 EAT', eventWebsite: 'www.anastasiaandnikolai.luxury' }
   },
   classic_ornamental_heritage: {
     composition: 'celebration-showcase',
@@ -3368,7 +3368,7 @@ const TEMPLATE_LAYOUT_SPECS = {
       { id: 'dec_1', motif: 'baroque_corner', label: 'Renaissance Scrollwork', x: 18, y: 16, w: 76, h: 76, rotation: 0 },
       { id: 'dec_2', motif: 'baroque_corner', label: 'Lower Scrollwork', x: 82, y: 84, w: 76, h: 76, rotation: 180 }
     ],
-    fields: { hostNames: 'Celebrating Centuries of Heritage & Tradition', rsvp: 'RSVP by Oct 31, 2026', fullAddress: 'The Grand Opera House & gilded Foyer', endTime: '00:00 EAT', additionalInstructions: 'String quartet prelude begins at 17:30' }
+    fields: { hostNames: 'Celebrating Centuries of Heritage & Tradition', fullAddress: 'The Grand Opera House & gilded Foyer', endTime: '00:00 EAT', additionalInstructions: 'String quartet prelude begins at 17:30' }
   },
   classic_velvet_burgundy: {
     composition: 'celebration-showcase',
@@ -3381,7 +3381,7 @@ const TEMPLATE_LAYOUT_SPECS = {
       { id: 'dec_1', motif: 'blush_rose_duo', label: 'Crimson & Blush Velvet Roses', x: 20, y: 18, w: 84, h: 84, rotation: -12 },
       { id: 'dec_2', motif: 'gold_olive_sprig', label: 'Antique Gold Filigree', x: 80, y: 82, w: 80, h: 80, rotation: 165 }
     ],
-    fields: { hostNames: 'Candlelit Romance & Vintage Reserve Wine', rsvp: 'RSVP by Nov 4, 2026', fullAddress: 'Château Margaux Grand Barrel Cellar', endTime: '00:30 EAT', socialMedia: '#cressidaandsebastian' }
+    fields: { hostNames: 'Candlelit Romance & Vintage Reserve Wine', fullAddress: 'Château Margaux Grand Barrel Cellar', endTime: '00:30 EAT', socialMedia: '#cressidaandsebastian' }
   },
   classic_pearl_elegance: {
     composition: 'garland-frame',
@@ -3394,7 +3394,7 @@ const TEMPLATE_LAYOUT_SPECS = {
       { id: 'dec_1', motif: 'ivory_bloom_cluster', label: 'Iridescent Pearl Bloom', x: 20, y: 20, w: 78, h: 78, rotation: -10 },
       { id: 'dec_2', motif: 'diamond_rings', label: 'Pearl & Diamond Emblem', x: 80, y: 80, w: 68, h: 68, rotation: 0 }
     ],
-    fields: { hostNames: 'Draped in Satin, Pearls & Grace', rsvp: 'RSVP by Nov 7, 2026', fullAddress: 'The Mother-of-Pearl Grand Salon', endTime: '23:30 EAT', contactInfo: 'pearls@opheliaandjulian.com' }
+    fields: { hostNames: 'Draped in Satin, Pearls & Grace', fullAddress: 'The Mother-of-Pearl Grand Salon', endTime: '23:30 EAT', contactInfo: 'pearls@opheliaandjulian.com' }
   },
   classic_golden_frame: {
     composition: 'garland-frame',
@@ -3407,7 +3407,7 @@ const TEMPLATE_LAYOUT_SPECS = {
       { id: 'dec_1', motif: 'sunburst_medallion', label: 'Art Deco Sunburst', x: 50, y: 12, w: 64, h: 64, rotation: 0 },
       { id: 'dec_2', motif: 'gold_olive_sprig', label: 'Golden Botanical Spray', x: 20, y: 82, w: 76, h: 76, rotation: 15 }
     ],
-    fields: { hostNames: 'A Roaring Twenties & Golden Frame Gala', rsvp: 'RSVP by Nov 5, 2026', fullAddress: 'The Plaza Gilded Ballroom', endTime: '01:00 EAT', socialMedia: '#BeatrixAndMaverick' }
+    fields: { hostNames: 'A Roaring Twenties & Golden Frame Gala', fullAddress: 'The Plaza Gilded Ballroom', endTime: '01:00 EAT', socialMedia: '#BeatrixAndMaverick' }
   },
   classic_classic_crest: {
     composition: 'royal-medallion',
@@ -3419,7 +3419,7 @@ const TEMPLATE_LAYOUT_SPECS = {
     motifs: [
       { id: 'dec_1', motif: 'royal_crest_emblem', label: 'Noble Family Crest', x: 50, y: 13, w: 72, h: 72, rotation: 0 }
     ],
-    fields: { hostNames: 'The Noble Houses of Cordelia & Leopold', rsvp: 'RSVP to the Protocol Office by Oct 25', fullAddress: 'State Banquet Hall & Royal Gardens', endTime: '00:00 EAT', additionalInstructions: 'Diplomatic & VVIP motorcade entrance via Gate A' }
+    fields: { hostNames: 'The Noble Houses of Cordelia & Leopold', fullAddress: 'State Banquet Hall & Royal Gardens', endTime: '00:00 EAT', additionalInstructions: 'Diplomatic & VVIP motorcade entrance via Gate A' }
   },
 
   // --- COLLECTION E: AFRICAN LUXURY (39-45) ---
@@ -3434,7 +3434,7 @@ const TEMPLATE_LAYOUT_SPECS = {
       { id: 'dec_1', motif: 'african_diamond_seal', label: 'Sovereign Star Emblem', x: 50, y: 13, w: 68, h: 68, rotation: 0 },
       { id: 'dec_2', motif: 'gold_olive_sprig', label: 'Gold Leaf Accents', x: 20, y: 80, w: 74, h: 74, rotation: 15 }
     ],
-    fields: { hostNames: 'The Royal Families of Asante & Okafor', rsvp: 'RSVP by Nov 1, 2026', fullAddress: 'Royal Pavilion, Kempinski Hotel Dar es Salaam', endTime: '01:00 EAT', socialMedia: '#AmaraWedsKwame2026' }
+    fields: { hostNames: 'The Royal Families of Asante & Okafor', fullAddress: 'Royal Pavilion, Kempinski Hotel Dar es Salaam', endTime: '01:00 EAT', socialMedia: '#AmaraWedsKwame2026' }
   },
   african_kitenge_elegance: {
     composition: 'african-tapestry',
@@ -3447,7 +3447,7 @@ const TEMPLATE_LAYOUT_SPECS = {
       { id: 'dec_1', motif: 'african_diamond_seal', label: 'Kitenge Geometric Medallion', x: 20, y: 20, w: 68, h: 68, rotation: 0 },
       { id: 'dec_2', motif: 'african_diamond_seal', label: 'Lower Tapestry Seal', x: 22, y: 86, w: 64, h: 64, rotation: 45 }
     ],
-    fields: { hostNames: 'Familia ya Mwakasege na Macharia inakualika', rsvp: 'Thibitisha kabla ya Nov 5, 2026', fullAddress: 'Mlimani City Grand Conference Hall, Dar es Salaam', endTime: '00:00 EAT', contactInfo: '+255 754 888 999 • kamati@zuriabaraka.co.tz' }
+    fields: { hostNames: 'Familia ya Mwakasege na Macharia inakualika', fullAddress: 'Mlimani City Grand Conference Hall, Dar es Salaam', endTime: '00:00 EAT', contactInfo: '+255 754 888 999 • kamati@zuriabaraka.co.tz' }
   },
   african_swahili_heritage: {
     composition: 'arch-alcove',
@@ -3459,7 +3459,7 @@ const TEMPLATE_LAYOUT_SPECS = {
     motifs: [
       { id: 'dec_1', motif: 'sunburst_medallion', label: 'Zanzibar Brass Rosette', x: 50, y: 12, w: 62, h: 62, rotation: 0 }
     ],
-    fields: { hostNames: 'Karibu Katika Harusi ya Heshima ya Pwani', rsvp: 'RSVP kufikia Nov 8, 2026', fullAddress: 'Forodhani Old Fort & Serena Courtyard, Stone Town', endTime: '23:30 EAT', additionalInstructions: 'Taarab Orchestra & Coastal Banquet served at 19:30' }
+    fields: { hostNames: 'Karibu Katika Harusi ya Heshima ya Pwani', fullAddress: 'Forodhani Old Fort & Serena Courtyard, Stone Town', endTime: '23:30 EAT', additionalInstructions: 'Taarab Orchestra & Coastal Banquet served at 19:30' }
   },
   african_african_botanical: {
     composition: 'asymmetrical-right',
@@ -3472,7 +3472,7 @@ const TEMPLATE_LAYOUT_SPECS = {
       { id: 'dec_1', motif: 'ivory_bloom_cluster', label: 'King Protea & Acacia', x: 22, y: 26, w: 90, h: 90, rotation: 8 },
       { id: 'dec_2', motif: 'gold_olive_sprig', label: 'Savannah Gold Foliage', x: 24, y: 78, w: 78, h: 78, rotation: -12 }
     ],
-    fields: { hostNames: 'Celebrating Love Beneath the African Skies', rsvp: 'RSVP by Nov 6, 2026', fullAddress: 'Four Seasons Safari Lodge Terrace, Serengeti', endTime: '23:30 EAT', socialMedia: '#NiaAndJabari2026' }
+    fields: { hostNames: 'Celebrating Love Beneath the African Skies', fullAddress: 'Four Seasons Safari Lodge Terrace, Serengeti', endTime: '23:30 EAT', socialMedia: '#NiaAndJabari2026' }
   },
   african_zanzibar_romance: {
     composition: 'arch-alcove',
@@ -3485,7 +3485,7 @@ const TEMPLATE_LAYOUT_SPECS = {
       { id: 'dec_1', motif: 'sunburst_medallion', label: 'Indian Ocean Sun', x: 78, y: 18, w: 64, h: 64, rotation: 0 },
       { id: 'dec_2', motif: 'eucalyptus_stem', label: 'Coastal Palm Frond', x: 20, y: 20, w: 76, h: 76, rotation: 15 }
     ],
-    fields: { hostNames: 'Where Turquoise Waters Meet Spice Island Breezes', rsvp: 'RSVP by Nov 4, 2026', fullAddress: 'Kendwa Rocks Sunset Pier, Zanzibar', endTime: '00:00 EAT', additionalInstructions: 'Sunset Dhow Cruise departs at 17:00 sharp' }
+    fields: { hostNames: 'Where Turquoise Waters Meet Spice Island Breezes', fullAddress: 'Kendwa Rocks Sunset Pier, Zanzibar', endTime: '00:00 EAT', additionalInstructions: 'Sunset Dhow Cruise departs at 17:00 sharp' }
   },
   african_african_gold: {
     composition: 'african-tapestry',
@@ -3498,7 +3498,7 @@ const TEMPLATE_LAYOUT_SPECS = {
       { id: 'dec_1', motif: 'african_diamond_seal', label: 'Ashanti Gold Medallion', x: 50, y: 14, w: 68, h: 68, rotation: 0 },
       { id: 'dec_2', motif: 'baroque_corner', label: 'Gilded Tapestry Corner', x: 18, y: 82, w: 66, h: 66, rotation: -90 }
     ],
-    fields: { hostNames: 'Honouring Our Ancestors, Celebrating Our Future', rsvp: 'RSVP by Nov 1, 2026', fullAddress: 'The Golden Baobab Grand Banquet Hall', endTime: '01:00 EAT', socialMedia: '#AdaezeAndChukwudi' }
+    fields: { hostNames: 'Honouring Our Ancestors, Celebrating Our Future', fullAddress: 'The Golden Baobab Grand Banquet Hall', endTime: '01:00 EAT', socialMedia: '#AdaezeAndChukwudi' }
   },
   african_kanga_celebration: {
     composition: 'african-tapestry',
@@ -3511,7 +3511,7 @@ const TEMPLATE_LAYOUT_SPECS = {
       { id: 'dec_1', motif: 'african_diamond_seal', label: 'Kanga Paisley Seal Left', x: 20, y: 20, w: 64, h: 64, rotation: -15 },
       { id: 'dec_2', motif: 'african_diamond_seal', label: 'Kanga Paisley Seal Right', x: 80, y: 20, w: 64, h: 64, rotation: 15 }
     ],
-    fields: { hostNames: 'Furaha, Upendo na Baraka tele Katika Nyumba Yetu', rsvp: 'Thibitisha kabla ya Nov 10, 2026', fullAddress: 'Diamond Jubilee VIP Hall, Dar es Salaam', endTime: '00:30 EAT', contactInfo: 'Mwenyekiti wa Kamati: +255 713 222 333' }
+    fields: { hostNames: 'Furaha, Upendo na Baraka tele Katika Nyumba Yetu', fullAddress: 'Diamond Jubilee VIP Hall, Dar es Salaam', endTime: '00:30 EAT', contactInfo: 'Mwenyekiti wa Kamati: +255 713 222 333' }
   },
 
   // --- COLLECTION F: MODERN CELEBRATIONS (46-50) ---
@@ -3526,7 +3526,7 @@ const TEMPLATE_LAYOUT_SPECS = {
       { id: 'dec_1', motif: 'sunburst_medallion', label: 'Golden Birthday Sparkle', x: 20, y: 18, w: 68, h: 68, rotation: 0 },
       { id: 'dec_2', motif: 'ivory_bloom_cluster', label: 'Champagne Rose Cluster', x: 82, y: 22, w: 74, h: 74, rotation: 15 }
     ],
-    fields: { celebrantName: 'Lady Zara Nyerere — 30th Milestone Soirée', hostNames: 'Join Us for Champagne Towers & Live Jazz', rsvp: 'VIP Guestlist RSVP by Nov 12, 2026', fullAddress: 'Level 24 Sky Lounge & Infinity Terrace', endTime: '02:00 EAT', socialMedia: '#ZaraTurns30Luxe' }
+    fields: { celebrantName: 'Lady Zara Nyerere — 30th Milestone Soirée', hostNames: 'Join Us for Champagne Towers & Live Jazz', fullAddress: 'Level 24 Sky Lounge & Infinity Terrace', endTime: '02:00 EAT', socialMedia: '#ZaraTurns30Luxe' }
   },
   modern_graduation_prestige: {
     composition: 'celebration-showcase',
@@ -3539,7 +3539,7 @@ const TEMPLATE_LAYOUT_SPECS = {
       { id: 'dec_1', motif: 'royal_crest_emblem', label: 'University Honours Crest', x: 50, y: 12, w: 64, h: 64, rotation: 0 },
       { id: 'dec_2', motif: 'gold_olive_sprig', label: 'Victory Laurel Branch', x: 20, y: 80, w: 72, h: 72, rotation: 15 }
     ],
-    fields: { celebrantName: 'Dr. Kelvin Msuya, Ph.D. — Class of 2026', hostNames: 'Academic Convocation & Honours Banquet', rsvp: 'RSVP by Nov 9, 2026', fullAddress: 'Nkrumah Great Hall & Serena Banquet Suite', endTime: '22:00 EAT', contactInfo: 'family@msuyahonours.com' }
+    fields: { celebrantName: 'Dr. Kelvin Msuya, Ph.D. — Class of 2026', hostNames: 'Academic Convocation & Honours Banquet', fullAddress: 'Nkrumah Great Hall & Serena Banquet Suite', endTime: '22:00 EAT', contactInfo: 'family@msuyahonours.com' }
   },
   modern_corporate_prestige: {
     composition: 'editorial-magazine',
@@ -3551,7 +3551,7 @@ const TEMPLATE_LAYOUT_SPECS = {
     motifs: [
       { id: 'dec_1', motif: 'royal_crest_emblem', label: 'Executive Summit Seal', x: 20, y: 16, w: 58, h: 58, rotation: 0 }
     ],
-    fields: { guestOfHonour: 'Keynote by H.E. Amb. Dr. Asha-Rose Migiro', hostNames: 'The Board of Directors & Executive Council', rsvp: 'Accreditation Closes Nov 10, 2026', fullAddress: 'Julius Nyerere International Convention Centre (JNICC)', endTime: '22:30 EAT', eventWebsite: 'www.eastafricaleadershipforum.org' }
+    fields: { guestOfHonour: 'Keynote by H.E. Amb. Dr. Asha-Rose Migiro', hostNames: 'The Board of Directors & Executive Council', fullAddress: 'Julius Nyerere International Convention Centre (JNICC)', endTime: '22:30 EAT', eventWebsite: 'www.eastafricaleadershipforum.org' }
   },
   modern_gala_night: {
     composition: 'royal-medallion',
@@ -3564,7 +3564,7 @@ const TEMPLATE_LAYOUT_SPECS = {
       { id: 'dec_1', motif: 'sunburst_medallion', label: 'Starlight Gold Sunburst', x: 50, y: 14, w: 72, h: 72, rotation: 0 },
       { id: 'dec_2', motif: 'gold_olive_sprig', label: 'Gilded Laurel Sprig', x: 82, y: 82, w: 72, h: 72, rotation: 165 }
     ],
-    fields: { guestOfHonour: 'Honouring Philanthropic Leaders of East Africa', hostNames: 'The Royal Philanthropy Foundation', rsvp: 'Table Reservations Close Nov 5, 2026', fullAddress: 'Grand Starlight Ballroom, Hyatt Regency', endTime: '01:00 EAT', additionalInstructions: 'Red carpet arrivals & champagne reception from 18:00' }
+    fields: { guestOfHonour: 'Honouring Philanthropic Leaders of East Africa', hostNames: 'The Royal Philanthropy Foundation', fullAddress: 'Grand Starlight Ballroom, Hyatt Regency', endTime: '01:00 EAT', additionalInstructions: 'Red carpet arrivals & champagne reception from 18:00' }
   },
   modern_engagement_romance: {
     composition: 'arch-alcove',
@@ -3577,9 +3577,93 @@ const TEMPLATE_LAYOUT_SPECS = {
       { id: 'dec_1', motif: 'diamond_rings', label: 'Interlocked Diamond Rings', x: 50, y: 12, w: 62, h: 62, rotation: 0 },
       { id: 'dec_2', motif: 'blush_rose_duo', label: 'Blush Rose Garland', x: 20, y: 82, w: 78, h: 78, rotation: 12 }
     ],
-    fields: { hostNames: 'We Said Yes to Forever!', rsvp: 'RSVP by Nov 8, 2026', fullAddress: 'The Rose Terrace Lounge & Rooftop Garden', endTime: '23:30 EAT', socialMedia: '#NaomiAndEmmanuelEngaged' }
+    fields: { hostNames: 'We Said Yes to Forever!', fullAddress: 'The Rose Terrace Lounge & Rooftop Garden', endTime: '23:30 EAT', socialMedia: '#NaomiAndEmmanuelEngaged' }
   }
 };
+
+// ============================================================
+// CATALOG OF ALL 24 MODULAR INVITATION SECTIONS (REQUIREMENT 3 & 4)
+// ============================================================
+const ALL_24_SECTION_TYPES = [
+  { id: 'title',                  number: 1,  label: 'Event Title',                     icon: '🏛️', category: 'header',     type: 'field',  fieldKey: 'title',                  defaultText: 'The Royal Wedding Banquet' },
+  { id: 'hostNames',              number: 2,  label: 'Host Names',                      icon: '👨‍👩‍👧', category: 'header',     type: 'field',  fieldKey: 'hostNames',              defaultText: 'Together with their loving families' },
+  { id: 'sampleCouple',           number: 3,  label: 'Couple Names',                    icon: '💍', category: 'header',     type: 'field',  fieldKey: 'sampleCouple',           defaultText: 'Amelia & Sebastian' },
+  { id: 'celebrantName',          number: 4,  label: 'Celebrant Name',                  icon: '🥂', category: 'header',     type: 'field',  fieldKey: 'celebrantName',          defaultText: 'Lady Victoria Sterling' },
+  { id: 'guestOfHonour',          number: 5,  label: 'Guest of Honour',                 icon: '🎖️', category: 'header',     type: 'field',  fieldKey: 'guestOfHonour',          defaultText: 'Guest of Honour: H.E. Amb. Dr. Amina Kenyatta' },
+  { id: 'badge',                  number: 6,  label: 'Invitation Message / Header Tag', icon: '💌', category: 'header',     type: 'field',  fieldKey: 'badge',                  defaultText: 'CORDIALLY INVITED TO CELEBRATE' },
+  { id: 'quote',                  number: 7,  label: 'Event Description / Quote',       icon: '✨', category: 'body',       type: 'field',  fieldKey: 'quote',                  defaultText: 'Honoured to request the pleasure of your company' },
+  { id: 'date',                   number: 8,  label: 'Event Date',                      icon: '📅', category: 'schedule',   type: 'field',  fieldKey: 'date',                   defaultText: 'Saturday, Nov 21, 2026' },
+  { id: 'time',                   number: 9,  label: 'Starting Time',                   icon: '🕕', category: 'schedule',   type: 'field',  fieldKey: 'time',                   defaultText: '18:00 EAT' },
+  { id: 'endTime',                number: 10, label: 'Ending Time',                     icon: '🕚', category: 'schedule',   type: 'field',  fieldKey: 'endTime',                defaultText: '23:30 EAT' },
+  { id: 'venue',                  number: 11, label: 'Venue Name',                      icon: '📍', category: 'location',   type: 'field',  fieldKey: 'venue',                  defaultText: 'Serena Grand Ballroom' },
+  { id: 'fullAddress',            number: 12, label: 'Venue Street Address',            icon: '🗺️', category: 'location',   type: 'field',  fieldKey: 'fullAddress',            defaultText: 'Ohio Street, Dar es Salaam, Tanzania' },
+  { id: 'dressCode',              number: 13, label: 'Dress Code Section',              icon: '👔', category: 'etiquette',  type: 'field',  fieldKey: 'dressCode',              defaultText: 'Formal Attire' },
+  { id: 'contact',                   number: 14, label: 'contact Deadline',                   icon: '✉️', category: 'etiquette',  type: 'field',  fieldKey: 'contact',                   defaultText: 'contact by November 10, 2026' },
+  { id: 'contactInfo',            number: 15, label: 'Contact Information',             icon: '📞', category: 'etiquette',  type: 'field',  fieldKey: 'contactInfo',            defaultText: 'Concierge: +255 754 000 111' },
+  { id: 'additionalInstructions', number: 16, label: 'Additional Instructions',         icon: '📋', category: 'etiquette',  type: 'field',  fieldKey: 'additionalInstructions', defaultText: 'Valet parking available at North Gate' },
+  { id: 'websiteSocial',          number: 17, label: 'Website & Social Media Details',  icon: '🌐', category: 'etiquette',  type: 'field',  fieldKey: 'eventWebsite',           defaultText: 'www.leulaevents.com • #LeulaLuxuryEvents' },
+  { id: 'logo',                   number: 18, label: 'Brand / Monogram Logo',           icon: '🛡️', category: 'media',      type: 'logo',   fieldKey: 'logo',                   defaultText: 'Event Monogram Crest' },
+  { id: 'photoLayers',            number: 19, label: 'Photograph / Portrait Frame',     icon: '🖼️', category: 'media',      type: 'photo',  fieldKey: 'photoLayers',            defaultText: 'Featured Portrait Frame' },
+  { id: 'decorativeObjects',      number: 20, label: 'Decorative Floral / Motif Image', icon: '🌸', category: 'media',      type: 'decor',  fieldKey: 'decorativeObjects',      defaultText: 'Botanical Vector Motif' },
+  { id: 'qrCode',                 number: 21, label: 'QR Code Pass',                    icon: '📱', category: 'accredit',   type: 'qr',     fieldKey: 'qrCode',                 defaultText: 'Digital Verification QR' },
+  { id: 'guestCategory',          number: 22, label: 'Guest Category Label (VIP/VVIP)', icon: '👑', category: 'accredit',   type: 'field',  fieldKey: 'guestCategory',          defaultText: 'VIP PASS' },
+  { id: 'customText',             number: 23, label: 'Custom Text Section',             icon: '✍️', category: 'custom',     type: 'custom_text',  fieldKey: 'customText',       defaultText: 'Reception Dinner & Champagne Toast to Follow' },
+  { id: 'customShape',            number: 24, label: 'Custom Shape / Ornamental Divider', icon: '❖', category: 'custom',   type: 'custom_shape', fieldKey: 'customShape',      defaultText: 'Ornamental Filigree Divider' }
+];
+window.ALL_24_SECTION_TYPES = ALL_24_SECTION_TYPES;
+
+// Template-Specific Section Styling Language (Requirement 8)
+const TEMPLATE_SECTION_THEMES = {
+  wedding: {
+    themeName: 'Luxury Floral Watercolor',
+    dividerSvg: 'floral_filigree',
+    frameBorderStyle: '1px solid',
+    pillRadius: '99px',
+    sectionBgAlpha: '0.45',
+    ornamentGlyph: '❦'
+  },
+  minimalist: {
+    themeName: 'Editorial Minimalist Couture',
+    dividerSvg: 'hairline_rule',
+    frameBorderStyle: '1px solid',
+    pillRadius: '4px',
+    sectionBgAlpha: '0.32',
+    ornamentGlyph: '—'
+  },
+  nature: {
+    themeName: 'Botanical & Organic Sanctuary',
+    dividerSvg: 'botanical_sprig',
+    frameBorderStyle: '1px solid',
+    pillRadius: '14px',
+    sectionBgAlpha: '0.42',
+    ornamentGlyph: '🌿'
+  },
+  classic: {
+    themeName: 'Sovereign Gold & Baroque Heritage',
+    dividerSvg: 'royal_scroll',
+    frameBorderStyle: '1.5px double',
+    pillRadius: '8px',
+    sectionBgAlpha: '0.22',
+    ornamentGlyph: '♔'
+  },
+  african: {
+    themeName: 'African Royal Heritage & Geometric Gold',
+    dividerSvg: 'african_chevron',
+    frameBorderStyle: '1.5px solid',
+    pillRadius: '10px',
+    sectionBgAlpha: '0.28',
+    ornamentGlyph: '❖'
+  },
+  celebrations: {
+    themeName: 'Contemporary Milestone Showcase',
+    dividerSvg: 'sparkle_star',
+    frameBorderStyle: '1px solid',
+    pillRadius: '16px',
+    sectionBgAlpha: '0.35',
+    ornamentGlyph: '✦'
+  }
+};
+window.TEMPLATE_SECTION_THEMES = TEMPLATE_SECTION_THEMES;
 
 // Populate original SVG decorativeArtwork AND structured layoutConfig on all 50 templates
 function hydrateAllTemplatesArtwork() {
@@ -3594,6 +3678,7 @@ function hydrateAllTemplatesArtwork() {
     const pf = spec.photoFrame || {};
     const qr = spec.qrPos || {};
     const flds = spec.fields || {};
+    const secTheme = TEMPLATE_SECTION_THEMES[tpl.category] || TEMPLATE_SECTION_THEMES.wedding;
 
     // 1. Dress Code Properties per Template
     tpl.showDressCode = true;
@@ -3606,23 +3691,21 @@ function hydrateAllTemplatesArtwork() {
     tpl.dressCodeScale = tpl.dressCodeScale || 100;
     tpl.dressCodeX = tpl.dressCodeX !== undefined ? tpl.dressCodeX : (dc.x || 50);
     tpl.dressCodeY = tpl.dressCodeY !== undefined ? tpl.dressCodeY : (dc.y || 78);
-    tpl.dressCodeWidth = tpl.dressCodeWidth || dc.width || 245;
+    tpl.dressCodeWidth = tpl.dressCodeWidth || 88;
 
-    // 2. Editable Photographs & Image Frames per Template
-    const sampleImg = (typeof LuxeArt !== 'undefined' && typeof LuxeArt.samplePortraitDataUrl === 'function')
-      ? LuxeArt.samplePortraitDataUrl(pf.sampleStyle || 'couple_floral', tpl.accentColor, tpl.headerColor2 || tpl.bodyBg)
-      : '';
+    // 2. Editable Photographs & Image Frames per Template (No default couple picture on template cards; shown only when user uploads a photo)
     tpl.showPhotoFrame = tpl.showPhotoFrame !== undefined ? tpl.showPhotoFrame : true;
     tpl.photoLayers = tpl.photoLayers || [
       {
         id: `photo_${id}_main`,
         label: pf.label || 'Featured Portrait',
-        src: sampleImg,
+        src: '',
         isSample: true,
+        dockMode: 'flow',
         x: pf.x !== undefined ? pf.x : 50,
-        y: pf.y !== undefined ? pf.y : 24,
-        w: pf.w || 92,
-        h: pf.h || 108,
+        y: pf.y !== undefined ? pf.y : 22,
+        w: Math.min(72, pf.w || 70),
+        h: Math.min(84, pf.h || 80),
         shape: pf.shape || 'arch',
         borderColor: tpl.accentColor,
         borderWidth: pf.borderWidth !== undefined ? pf.borderWidth : 2,
@@ -3636,14 +3719,26 @@ function hydrateAllTemplatesArtwork() {
         cropY: 50,
         zIndex: 5,
         locked: false,
-        visible: true
+        visible: false
       }
     ];
+    // Ensure default photo layer has no sample couple image and remains hidden until user uploads a photo
+    if (tpl.photoLayers[0]) {
+      if (tpl.photoLayers[0].isSample || String(tpl.photoLayers[0].src || '').startsWith('data:image/svg+xml')) {
+        tpl.photoLayers[0].src = '';
+        tpl.photoLayers[0].visible = false;
+      }
+      if (!tpl.photoLayers[0].dockMode) {
+        tpl.photoLayers[0].dockMode = 'flow';
+        tpl.photoLayers[0].w = Math.min(72, tpl.photoLayers[0].w || 70);
+        tpl.photoLayers[0].h = Math.min(84, tpl.photoLayers[0].h || 80);
+      }
+    }
 
     // 3. Independent QR Code & Guest Category Placement per Template
     tpl.studioQrX = tpl.studioQrX !== undefined ? tpl.studioQrX : (qr.x || 50);
     tpl.studioQrY = tpl.studioQrY !== undefined ? tpl.studioQrY : (qr.y || 89);
-    tpl.studioQrSize = tpl.studioQrSize || qr.size || 76;
+    tpl.studioQrSize = tpl.studioQrSize || qr.size || 72;
     tpl.studioQrRotation = tpl.studioQrRotation || 0;
     tpl.studioQrDock = tpl.studioQrDock || qr.dock || 'bottom-center';
     tpl.showQrCategoryLabel = tpl.showQrCategoryLabel !== undefined ? tpl.showQrCategoryLabel : true;
@@ -3658,11 +3753,11 @@ function hydrateAllTemplatesArtwork() {
       label: m.label || 'Decorative Botanical',
       x: m.x !== undefined ? m.x : 20,
       y: m.y !== undefined ? m.y : 20,
-      size: m.w || m.size || 76,
-      w: m.w || m.size || 76,
-      h: m.h || m.size || 76,
+      size: m.w || m.size || 72,
+      w: m.w || m.size || 72,
+      h: m.h || m.size || 72,
       rotation: m.rotation || 0,
-      opacity: 95,
+      opacity: 92,
       color: tpl.accentColor,
       secondaryColor: tpl.headerColor2 || '#F5ECE0',
       locked: false,
@@ -3681,7 +3776,7 @@ function hydrateAllTemplatesArtwork() {
     tpl.guestOfHonour = tpl.guestOfHonour || flds.guestOfHonour || 'H.E. Amb. Dr. Amina Kenyatta';
     tpl.endTime = tpl.endTime || flds.endTime || '23:30 EAT';
     tpl.fullAddress = tpl.fullAddress || flds.fullAddress || 'Dar es Salaam, Tanzania';
-    tpl.rsvp = tpl.rsvp || flds.rsvp || 'RSVP by November 10, 2026';
+    tpl.contact = tpl.contact || flds.contact || 'contact by November 10, 2026';
     tpl.contactInfo = tpl.contactInfo || flds.contactInfo || '+255 754 000 111';
     tpl.additionalInstructions = tpl.additionalInstructions || flds.additionalInstructions || 'Valet parking available at main gate';
     tpl.eventWebsite = tpl.eventWebsite || flds.eventWebsite || 'www.leulaevents.com';
@@ -3691,60 +3786,90 @@ function hydrateAllTemplatesArtwork() {
     const isCorp = !!flds.guestOfHonour;
     tpl.defaultVisibleFields = {
       badge: true,
-      hostNames: true,
+      hostNames: false,
       sampleCouple: !isCeleb && !isCorp,
       celebrantName: isCeleb,
       guestOfHonour: isCorp,
       title: true,
       subtitle: false,
-      quote: true,
+      quote: false,
       guest: true,
       guestCategory: true,
       date: true,
       time: true,
-      endTime: true,
+      endTime: false,
       venue: true,
-      fullAddress: true,
+      fullAddress: false,
       seat: true,
       dressCode: true,
-      rsvp: true,
-      contactInfo: !!flds.contactInfo,
-      additionalInstructions: !!flds.additionalInstructions,
-      eventWebsite: !!flds.eventWebsite,
-      socialMedia: !!flds.socialMedia,
-      footer: true
+      contact: true,
+      contactInfo: false,
+      additionalInstructions: false,
+      eventWebsite: false,
+      socialMedia: false,
+      footer: false,
+      qrCode: true
     };
     tpl.visibleFields = Object.assign({}, tpl.defaultVisibleFields, tpl.visibleFields || {});
 
-    // 6. Complete Structured Layout Configuration Object
+    // 6. Custom Sections & Section Metadata Map (For Add/Delete/Duplicate/Move/Resize/Lock/Order)
+    tpl.layoutMode = tpl.layoutMode || 'auto';
+    tpl.customSections = tpl.customSections || [];
+    tpl.sectionOrder = tpl.sectionOrder || [
+      'logo', 'hostNames', 'badge', 'photoInline', 'sampleCouple', 'celebrantName',
+      'title', 'subtitle', 'guestOfHonour', 'seal', 'quote', 'guest', 'qrCode',
+      'metaBox', 'dressCode', 'optionalBox', 'customSections', 'footer'
+    ];
+    tpl.sectionMeta = tpl.sectionMeta || {};
+
+    // 7. Complete Structured Layout Configuration Object (Requirements 1, 2, 5, 8, 9)
     tpl.compositionType = spec.composition || 'royal-medallion';
     tpl.textAlign = spec.textAlign || 'center';
-    tpl.contentPadding = spec.padding || { top: 38, right: 32, bottom: 34, left: 32 };
+    const rawPad = spec.padding || { top: 32, right: 28, bottom: 24, left: 28 };
+    const comp = tpl.compositionType;
+    const minTop = (comp.includes('arch') || comp.includes('frame') || comp.includes('top')) ? 42 : 30;
+    tpl.contentPadding = {
+      top: Math.max(minTop, Math.min(54, rawPad.top || 32)),
+      right: Math.max(24, rawPad.right || 28),
+      bottom: Math.max(22, Math.min(34, rawPad.bottom || 24)),
+      left: Math.max(24, rawPad.left || 28)
+    };
+    tpl.sectionStyling = Object.assign({}, secTheme, {
+      accentColor: tpl.accentColor,
+      headingColor: tpl.headingColor,
+      textColor: tpl.textColor,
+      titleFont: tpl.titleFont || tpl.fontFamily,
+      scriptFont: tpl.scriptFont || "'Great Vibes', cursive",
+      bodyFont: tpl.bodyFont || "'Montserrat', sans-serif"
+    });
     tpl.layoutConfig = {
       templateId: id,
       canvas: { width: 420, height: 640 },
       canvasDimensions: { width: 420, height: 640 },
+      safeMargins: { top: 16, right: 16, bottom: 16, left: 16, bleed: 0 },
       compositionType: tpl.compositionType,
       textAlign: tpl.textAlign,
       contentPadding: tpl.contentPadding,
+      sectionStyling: tpl.sectionStyling,
       background: {
         bodyBg: tpl.bodyBg,
         headerColor1: tpl.headerColor1,
         headerColor2: tpl.headerColor2,
         borderColor: tpl.borderColor
       },
-      headingPosition: { x: spec.textAlign === 'right' ? 70 : (spec.textAlign === 'left' ? 30 : 50), y: 10, align: tpl.textAlign },
-      namesPosition: { x: spec.textAlign === 'right' ? 70 : (spec.textAlign === 'left' ? 30 : 50), y: 20, align: tpl.textAlign },
-      eventTitlePosition: { x: spec.textAlign === 'right' ? 70 : (spec.textAlign === 'left' ? 30 : 50), y: 34, align: tpl.textAlign },
-      descriptionPosition: { x: spec.textAlign === 'right' ? 70 : (spec.textAlign === 'left' ? 30 : 50), y: 44, align: tpl.textAlign },
-      dateTimePosition: { x: spec.textAlign === 'right' ? 70 : (spec.textAlign === 'left' ? 30 : 50), y: 60, align: tpl.textAlign },
-      venuePosition: { x: spec.textAlign === 'right' ? 70 : (spec.textAlign === 'left' ? 30 : 50), y: 68, align: tpl.textAlign },
+      headingPosition: { x: spec.textAlign === 'right' ? 68 : (spec.textAlign === 'left' ? 32 : 50), y: 9, align: tpl.textAlign },
+      namesPosition: { x: spec.textAlign === 'right' ? 68 : (spec.textAlign === 'left' ? 32 : 50), y: 22, align: tpl.textAlign },
+      eventTitlePosition: { x: spec.textAlign === 'right' ? 68 : (spec.textAlign === 'left' ? 32 : 50), y: 34, align: tpl.textAlign },
+      descriptionPosition: { x: spec.textAlign === 'right' ? 68 : (spec.textAlign === 'left' ? 32 : 50), y: 44, align: tpl.textAlign },
+      dateTimePosition: { x: spec.textAlign === 'right' ? 68 : (spec.textAlign === 'left' ? 32 : 50), y: 58, align: tpl.textAlign },
+      venuePosition: { x: spec.textAlign === 'right' ? 68 : (spec.textAlign === 'left' ? 32 : 50), y: 66, align: tpl.textAlign },
       dressCodePosition: { x: tpl.dressCodeX, y: tpl.dressCodeY, width: tpl.dressCodeWidth, style: tpl.dressCodeStyle, icon: tpl.dressCodeIcon },
       photoFrames: tpl.photoLayers,
-      logoPosition: { x: 50, y: 6, maxW: 130, maxH: 40 },
+      logoPosition: { x: 50, y: 6, maxW: 130, maxH: 38 },
       qrCodePosition: { x: tpl.studioQrX, y: tpl.studioQrY, size: tpl.studioQrSize, dock: tpl.studioQrDock, category: tpl.guestCategory },
-      additionalInfoPosition: { x: 50, y: 94, align: tpl.textAlign },
+      additionalInfoPosition: { x: 50, y: 93, align: tpl.textAlign },
       decorativeObjects: tpl.decorativeObjects,
+      sectionOrder: tpl.sectionOrder,
       textFitting: {
         autoScaleTitle: true,
         autoScaleCouple: true,
@@ -4123,7 +4248,7 @@ function previewTemplateModal(tplId, e) {
         <div style="font-family: ${tpl.bodyFont || "'Montserrat', sans-serif"}; font-size: 0.64rem; opacity: 0.78; margin-bottom: 6px;">
           ${tpl.hostNames || ''}
         </div>
-        ${mainPhoto && mainPhoto.src ? `
+        ${mainPhoto && mainPhoto.src && mainPhoto.visible !== false && !mainPhoto.isSample && !String(mainPhoto.src).startsWith('data:image/svg+xml') ? `
           <div style="width: 74px; height: 88px; margin: 6px ${tpl.textAlign === 'right' ? '0 8px auto' : (tpl.textAlign === 'left' ? 'auto 8px 0' : '8px auto')}; border-radius: ${photoRadius}; overflow: hidden; border: 2px solid ${tpl.accentColor}; box-shadow: 0 6px 18px rgba(0,0,0,0.14);">
             <img src="${mainPhoto.src}" alt="Portrait" style="width:100%; height:100%; object-fit:cover; display:block;">
           </div>
@@ -4167,7 +4292,7 @@ function previewTemplateModal(tplId, e) {
           <div style="text-align:left;">
             <span style="display:inline-block; padding:2px 8px; border-radius:99px; background:${tpl.accentColor}; color:#fff; font-size:0.56rem; font-weight:800; letter-spacing:1px; margin-bottom:3px;">${tpl.guestCategory || 'VIP'} PASS</span>
             <div style="font-family:${tpl.titleFont || tpl.fontFamily}; font-size:0.86rem; font-weight:700;">Amb. Victoria Mwakasege</div>
-            <div style="font-size:0.6rem; opacity:0.75;">${tpl.rsvp || 'RSVP by Nov 10, 2026'}</div>
+            <div style="font-size:0.6rem; opacity:0.75;">${tpl.contact || 'contact by Nov 10, 2026'}</div>
           </div>
         </div>
       </div>

@@ -1,8 +1,6 @@
 <?php
 require_once __DIR__ . '/config/db.php';
-unset($_SESSION['user_id']);
-unset($_SESSION['user']);
-session_destroy();
+sec_log_event('AUTH_LOGOUT', 'success');
+sec_destroy_session(true);
 header('Location: login.php');
 exit;
-

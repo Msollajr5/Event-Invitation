@@ -23,7 +23,7 @@ $categories = [
     ['name' => 'VIP', 'slug' => 'vip', 'color' => '#f59e0b', 'description' => 'VIP Access - Priority Seating & Gate'],
     ['name' => 'Regular', 'slug' => 'regular', 'color' => '#3b82f6', 'description' => 'Standard General Admission'],
     ['name' => 'General', 'slug' => 'general', 'color' => '#10b981', 'description' => 'General Public Access'],
-    ['name' => 'Staff', 'slug' => 'staff', 'color' => '#64748b', 'description' => 'Event Organization & Support Staff'],
+    ['name' => 'Staff', 'slug' => 'staff', 'color' => '#64748b', 'description' => 'Event Operations & Support Staff'],
     ['name' => 'Media', 'slug' => 'media', 'color' => '#ec4899', 'description' => 'Accredited Press and Media'],
     ['name' => 'Special Guest', 'slug' => 'special-guest', 'color' => '#e11d48', 'description' => 'Honored Guest and Dignitary']
 ];

@@ -2,46 +2,76 @@
 $pageTitle = 'Guest Directory';
 $currentPage = 'guests';
 require_once __DIR__ . '/config/db.php';
+require_once __DIR__ . '/includes/ui_components.php';
 require_role(2);
 
 $userEvents = get_user_events();
 $selectedEventId = (int)($_GET['event_id'] ?? get_active_event_id() ?? 1);
 require_event_access($selectedEventId);
 
-// Handle CSV Export
+// Handle CSV Export (honors active FilterBar query params: q, category, status)
 if (isset($_GET['action']) && $_GET['action'] === 'export_csv') {
-    header('Content-Type: text/csv; charset=utf-8');
-    header('Content-Disposition: attachment; filename="guest_roster_event_' . $selectedEventId . '.csv"');
-    $out = fopen('php://output', 'w');
-    fputcsv($out, ['ID', 'Full Name', 'Category', 'Email', 'Phone', 'Permitted Attendees', 'Reference Code', 'Token', 'Pass Link', 'Status']);
+    $qFilter = strtolower(trim((string)($_GET['q'] ?? '')));
+    $catFilter = strtolower(trim((string)($_GET['category'] ?? '')));
+    $statusFilter = strtolower(trim((string)($_GET['status'] ?? '')));
 
     $exportRows = db_fetch_all("
-        SELECT g.*, gc.name as category_name, i.reference_code, qt.token, i.is_checked_in
+        SELECT g.id, g.full_name, g.email, g.phone, g.permitted_attendees, g.notes,
+               gc.name as category_name,
+               i.reference_code, i.is_checked_in,
+               qt.token,
+               (SELECT checked_in_at FROM check_ins WHERE guest_id = g.id AND event_id = g.event_id ORDER BY id DESC LIMIT 1) as checked_in_at
         FROM guests g
         LEFT JOIN guest_categories gc ON g.guest_category_id = gc.id
-        LEFT JOIN invitations i ON i.guest_id = g.id
+        LEFT JOIN invitations i ON i.guest_id = g.id AND i.event_id = g.event_id
         LEFT JOIN qr_tokens qt ON qt.invitation_id = i.id
-        WHERE g.event_id = :eid
+        WHERE g.event_id = :eid AND g.deleted_at IS NULL
         ORDER BY g.id ASC
     ", ['eid' => $selectedEventId]);
 
+    $csvRows = [];
     foreach ($exportRows as $r) {
-        $link = APP_URL . '/pass.php?token=' . ($r['token'] ?: $r['reference_code'] ?: '');
-        fputcsv($out, [
+        $catName = $r['category_name'] ?: 'Regular';
+        $isCheckedIn = !empty($r['checked_in_at']) || !empty($r['is_checked_in']);
+        $rowStatus = $isCheckedIn ? 'checked_in' : 'not_scanned';
+
+        if ($catFilter !== '' && strtolower($catName) !== $catFilter) continue;
+        if ($statusFilter !== '' && $rowStatus !== $statusFilter) continue;
+        if ($qFilter !== '') {
+            $hay = strtolower(implode(' ', [
+                $r['full_name'] ?? '',
+                $r['email'] ?? '',
+                $r['phone'] ?? '',
+                $r['reference_code'] ?? '',
+                $r['token'] ?? '',
+                $catName
+            ]));
+            if (!str_contains($hay, $qFilter)) continue;
+        }
+
+        $tok = $r['token'] ?: $r['reference_code'] ?: '';
+        $link = $tok !== '' ? (rtrim(APP_URL, '/') . '/pass.php?token=' . rawurlencode($tok)) : '';
+        $csvRows[] = [
             $r['id'],
             $r['full_name'],
-            $r['category_name'] ?: 'Regular',
-            $r['email'],
-            $r['phone'],
-            $r['permitted_attendees'],
-            $r['reference_code'],
-            $r['token'],
+            $catName,
+            $r['email'] ?: '',
+            $r['phone'] ?: '',
+            (int)($r['permitted_attendees'] ?? 1),
+            $r['notes'] ?: '',
+            $r['reference_code'] ?: '',
+            $r['token'] ?: '',
             $link,
-            $r['is_checked_in'] ? 'CHECKED IN' : 'INVITED'
-        ]);
+            $isCheckedIn ? 'Checked in' : 'Not scanned',
+            $r['checked_in_at'] ?: ''
+        ];
     }
-    fclose($out);
-    exit;
+
+    ui_export_csv(
+        'guest_roster_event_' . $selectedEventId . '.csv',
+        ['Guest ID', 'Full Name', 'Category', 'Email', 'Phone', 'Permitted Attendees', 'Notes', 'Reference Code', 'QR Token', 'Pass Link', 'Status', 'Check-in Time'],
+        $csvRows
+    );
 }
 
 // Handle Add Individual Guest
@@ -58,7 +88,6 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action']) && $_POST['
         $lastName = $parts[1] ?? '';
 
         $guestId = db_insert('guests', [
-            'organization_id' => $_SESSION['user']['organization_id'] ?? 1,
             'event_id' => $selectedEventId,
             'guest_category_id' => $categoryId,
             'first_name' => $firstName,
@@ -72,7 +101,6 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action']) && $_POST['
 
         $refCode = 'INV-' . strtoupper(substr(preg_replace('/[^A-Za-z]/', '', $firstName), 0, 3)) . '-' . rand(1000, 9999);
         $invId = db_insert('invitations', [
-            'organization_id' => $_SESSION['user']['organization_id'] ?? 1,
             'event_id' => $selectedEventId,
             'guest_id' => $guestId,
             'reference_code' => $refCode,
@@ -102,7 +130,6 @@ if (isset($_GET['delete_id'])) {
         if ($inv) {
             db_query("DELETE FROM qr_tokens WHERE invitation_id = :iid", ['iid' => $inv['id']]);
             db_query("DELETE FROM check_ins WHERE invitation_id = :iid", ['iid' => $inv['id']]);
-            db_query("DELETE FROM rsvp_records WHERE invitation_id = :iid", ['iid' => $inv['id']]);
             db_query("DELETE FROM invitations WHERE id = :iid", ['iid' => $inv['id']]);
         }
         db_query("DELETE FROM guests WHERE id = :gid", ['gid' => $delId]);
@@ -116,8 +143,7 @@ if (isset($_GET['delete_id'])) {
 // Fetch Guests for this event
 $guests = db_fetch_all("
     SELECT g.*, gc.name as category_name, gc.color as category_color,
-           i.id as invitation_id, i.reference_code, i.is_checked_in, qt.token,
-           (SELECT response FROM rsvp_records WHERE guest_id = g.id ORDER BY id DESC LIMIT 1) as rsvp_status
+           i.id as invitation_id, i.reference_code, i.is_checked_in, qt.token
     FROM guests g
     LEFT JOIN guest_categories gc ON g.guest_category_id = gc.id
     LEFT JOIN invitations i ON i.guest_id = g.id
@@ -133,161 +159,194 @@ require_once __DIR__ . '/includes/header.php';
 ?>
 
 <!-- Page Header -->
-<div class="page-header">
+<div class="ds-header">
   <div>
-    <div style="display:flex;align-items:center;gap:12px;margin-bottom:6px;flex-wrap:wrap;">
-      <span class="badge badge-primary"><?= e($currentEvent['title'] ?? 'Event') ?></span>
-      <span style="font-size:0.8rem;color:var(--text-muted);">&bull; <?= count($guests) ?> Guests Enrolled</span>
-      <?php if (!empty($userEvents)): ?>
-        <form method="GET" action="guests.php" style="margin:0;display:inline-flex;align-items:center;">
-          <div style="display:inline-flex;align-items:center;gap:6px;background:rgba(255,122,0,0.08);border:1px solid rgba(255,122,0,0.25);border-radius:8px;padding:2px 8px;">
-            <span style="font-size:0.72rem;font-weight:700;color:var(--brand-primary);text-transform:uppercase;letter-spacing:0.04em;">Switch Event:</span>
-            <select name="event_id" onchange="this.form.submit()" aria-label="Select Active Event" style="background:transparent;border:none;font-size:0.8rem;font-weight:600;color:var(--text-primary);cursor:pointer;outline:none;max-width:220px;text-overflow:ellipsis;">
-              <?php foreach ($userEvents as $ev): ?>
-                <option value="<?= $ev['id'] ?>" <?= ((int)$ev['id'] === (int)$selectedEventId) ? 'selected' : '' ?>>
-                  <?= e($ev['title']) ?>
-                </option>
-              <?php endforeach; ?>
-            </select>
-          </div>
-        </form>
-      <?php endif; ?>
-    </div>
-    <h1 class="page-title">Guest Directory & Access Control</h1>
-    <p class="page-subtitle">Instant 1-click category updates, QR token dispatch, and attendee roster management</p>
+    <h1 class="ds-title">Guests</h1>
+    <p class="ds-subtitle"><?= e($currentEvent['title'] ?? 'Event') ?></p>
   </div>
-  <div class="page-actions">
-    <button type="button" class="btn btn-secondary" data-modal-open="manageCategoriesModal">
-      <?= svgIcon('palette', 15) ?> Manage Categories
+  <div class="ds-header-actions">
+    <?= ui_event_switcher($userEvents, $selectedEventId, 'guests.php') ?>
+    <?php
+      $headerMoreItems = [
+        ['label' => 'Categories', 'icon' => 'tag', 'attrs' => 'data-modal-open="manageCategoriesModal"']
+      ];
+      if (user_role_id() <= 2) {
+        $headerMoreItems[] = ['label' => 'Export CSV', 'icon' => 'download', 'href' => 'guests.php?event_id=' . $selectedEventId . '&action=export_csv', 'attrs' => 'data-ds-export-link'];
+      }
+      echo ui_more_menu($headerMoreItems, 'More');
+    ?>
+    <button type="button" class="ds-btn ds-btn-primary" data-modal-open="addGuestModal">
+      <?= svgIcon('plus', 15) ?> Add guest
     </button>
-    <button type="button" class="btn btn-primary" data-modal-open="addGuestModal">
-      <?= svgIcon('plus', 15) ?> Add Guest
-    </button>
-    <a href="guests.php?event_id=<?= $selectedEventId ?>&action=export_csv" class="btn btn-secondary">
-      <?= svgIcon('download', 15) ?> Export CSV
-    </a>
   </div>
 </div>
 
-<!-- Filter Bar -->
-<div class="filter-bar">
-  <div class="search-box" style="flex:1;">
-    <?= svgIcon('search', 16) ?>
-    <input type="text" placeholder="Search guests by name, phone, email, token, or category..." data-table-search="#guestsTable">
-  </div>
-
-  <div style="display:flex;gap:10px;align-items:center;">
-    <select class="form-control" style="width:auto;min-width:140px;" onchange="filterByCategory(this.value)">
-      <option value="">All Categories</option>
-      <?php foreach ($categories as $cat): ?>
-        <option value="<?= strtolower($cat['name']) ?>"><?= e($cat['name']) ?></option>
-      <?php endforeach; ?>
-    </select>
-  </div>
-</div>
+<?= ui_filter_bar([
+  'table' => '#guestsTable',
+  'searchPlaceholder' => 'Search name, phone, email, or token...',
+  'unitSingular' => 'guest',
+  'unitPlural' => 'guests',
+  'totalCount' => count($guests),
+  'filters' => [
+    [
+      'key' => 'category',
+      'label' => 'Category',
+      'options' => array_map(static fn($c) => ['value' => $c['name'], 'label' => $c['name']], $categories)
+    ],
+    [
+      'key' => 'status',
+      'label' => 'Status',
+      'options' => [
+        ['value' => 'checked_in', 'label' => 'Checked in'],
+        ['value' => 'not_scanned', 'label' => 'Not scanned']
+      ]
+    ]
+  ]
+]) ?>
 
 <!-- Guests Table Card -->
-<div class="card">
-  <div class="table-responsive">
-    <table class="data-table" id="guestsTable">
+<div class="ds-table-card">
+  <div class="ds-table-wrap">
+    <table class="ds-table" id="guestsTable" data-page-size="15">
       <thead>
         <tr>
-          <th>Guest Name</th>
-          <th>Access Category (1-Click Change)</th>
-          <th>Contact Info</th>
-          <th>Pass Token</th>
-          <th>Pax</th>
-          <th>RSVP</th>
-          <th>Gate Status</th>
-          <th style="text-align:right;">Actions</th>
+          <th data-sort>Guest</th>
+          <th data-sort>Category</th>
+          <th data-sort>Contact</th>
+          <th>Pass token</th>
+          <th data-sort>Pax</th>
+          <th data-sort>Status</th>
+          <th style="text-align:right;width:64px;"></th>
         </tr>
       </thead>
       <tbody>
         <?php if (empty($guests)): ?>
-          <tr class="empty-row"><td colspan="8">No guests registered for this event yet. Click "Add Guest" above to begin.</td></tr>
+          <tr class="empty-row"><td colspan="7"><?= ui_empty_state('No guests added for this event yet.', 'Add guest', null, 'data-modal-open="addGuestModal"') ?></td></tr>
         <?php else: ?>
-          <?php foreach ($guests as $g): 
+          <?php foreach ($guests as $g):
+            $rawName = trim((string)($g['full_name'] ?? ''));
+            $displayName = ($rawName !== '' && $rawName === mb_strtoupper($rawName, 'UTF-8'))
+                ? mb_convert_case(mb_strtolower($rawName, 'UTF-8'), MB_CASE_TITLE, 'UTF-8')
+                : $rawName;
             $passUrl = APP_URL . '/pass.php?token=' . urlencode($g['token'] ?: $g['reference_code'] ?: '');
-            $waText = urlencode("Hello " . $g['full_name'] . ", here is your digital pass for " . ($currentEvent['title'] ?? 'the event') . ": " . $passUrl);
-            $waLink = "https://wa.me/" . preg_replace('/[^0-9]/', '', $g['phone']) . "?text=" . $waText;
-            $catColor = $g['category_color'] ?: '#3b82f6';
+            $waText = rawurlencode("Hello " . $displayName . ", here is your digital pass for " . ($currentEvent['title'] ?? 'the event') . ": " . $passUrl);
+            $cleanPhone = preg_replace('/[^0-9]/', '', (string)($g['phone'] ?? ''));
+            if (strlen($cleanPhone) === 10 && str_starts_with($cleanPhone, '0')) {
+                $cleanPhone = '255' . substr($cleanPhone, 1);
+            }
+            $waLink = !empty($cleanPhone) ? "https://wa.me/{$cleanPhone}?text={$waText}" : '';
+            $catName = $g['category_name'] ?: 'Regular';
+            $statusKey = $g['is_checked_in'] ? 'checked_in' : 'not_scanned';
+            $menuItems = [
+              ['label' => 'Edit', 'icon' => 'edit', 'onclick' => 'openEditGuestModal(' . (int)$g['id'] . ')']
+            ];
+            if (!empty($g['token'])) {
+              if ($waLink !== '') {
+                $menuItems[] = ['label' => 'Resend pass', 'icon' => 'send', 'href' => $waLink, 'target' => '_blank'];
+              } else {
+                $menuItems[] = ['label' => 'Open pass', 'icon' => 'eye', 'href' => 'pass.php?token=' . urlencode($g['token']), 'target' => '_blank'];
+              }
+              $menuItems[] = ['label' => 'Copy pass link', 'icon' => 'copy', 'onclick' => "copyToClipboard('" . e($passUrl) . "', 'Pass link copied')"];
+              $menuItems[] = ['label' => 'Revoke pass', 'icon' => 'ban', 'href' => 'invitations.php?event_id=' . (int)$selectedEventId];
+            }
+            if (user_role_id() <= 2) {
+              $menuItems[] = ['divider' => true];
+              $menuItems[] = ['label' => 'Delete', 'icon' => 'trash', 'danger' => true, 'onclick' => "confirmDeleteGuest(" . (int)$g['id'] . ", '" . addslashes(e($displayName)) . "', " . (int)$selectedEventId . ")"];
+            }
           ?>
-            <tr id="guest-row-<?= $g['id'] ?>">
+            <tr id="guest-row-<?= (int)$g['id'] ?>" data-category="<?= e($catName) ?>" data-status="<?= $statusKey ?>" data-guest='<?= htmlspecialchars(json_encode([
+              'id' => (int)$g['id'],
+              'full_name' => $displayName,
+              'email' => (string)($g['email'] ?? ''),
+              'phone' => (string)($g['phone'] ?? ''),
+              'guest_category_id' => (int)($g['guest_category_id'] ?? 1),
+              'permitted_attendees' => (int)($g['permitted_attendees'] ?? 1),
+              'notes' => (string)($g['notes'] ?? ''),
+              'pass_url' => $passUrl,
+              'event_title' => (string)($currentEvent['title'] ?? 'the event')
+            ]), ENT_QUOTES, 'UTF-8') ?>'>
               <td>
-                <div style="font-weight:700;color:var(--text-primary);font-size:0.95rem;"><?= e($g['full_name']) ?></div>
-                <div style="font-size:0.75rem;color:var(--text-muted);margin-top:2px;">
-                  Ref: <code style="font-size:0.75rem;"><?= e($g['reference_code'] ?: '—') ?></code>
-                </div>
+                <div class="guest-name-cell" style="font-weight:500;color:var(--ds-ink);"><?= e($displayName) ?></div>
+                <div style="font-size:12px;color:var(--ds-ink-muted);"><?= e($g['reference_code'] ?: '—') ?></div>
               </td>
               <td>
-                <!-- 1-Click Inline Category Switcher -->
-                <div style="position:relative;display:inline-block;">
-                  <select 
-                    class="category-switcher-select" 
-                    id="cat-select-<?= $g['id'] ?>"
-                    onchange="changeGuestCategory(<?= $g['id'] ?>, this.value, '<?= htmlspecialchars(addslashes($g['full_name']), ENT_QUOTES, 'UTF-8') ?>')"
-                    style="background:<?= $catColor ?>15;color:<?= $catColor ?>;border:1px solid <?= $catColor ?>50;border-radius:20px;padding:4px 10px;font-size:0.78rem;font-weight:700;cursor:pointer;outline:none;"
-                    title="Change guest category (preserves QR token & permissions update instantly)"
-                  >
-                    <?php foreach ($categories as $c): ?>
-                      <option value="<?= $c['id'] ?>" <?= ((int)$c['id'] === (int)$g['guest_category_id']) ? 'selected' : '' ?> data-color="<?= e($c['color'] ?: '#3b82f6') ?>">
-                        <?= e($c['name']) ?>
-                      </option>
-                    <?php endforeach; ?>
-                  </select>
-                </div>
+                <span class="ds-pill guest-cat-cell"><?= e($catName) ?></span>
               </td>
               <td>
-                <div style="font-size:0.84rem;font-weight:600;color:var(--text-primary);"><?= e($g['email'] ?: 'No email') ?></div>
-                <div style="font-size:0.75rem;color:var(--text-muted);"><?= e($g['phone'] ?: 'No phone') ?></div>
+                <div class="guest-phone-cell" style="color:var(--ds-ink);"><?= e($g['phone'] ?: '—') ?></div>
+                <div class="guest-email-cell" style="font-size:12px;color:var(--ds-ink-muted);"><?= e($g['email'] ?: '') ?></div>
               </td>
-              <td>
-                <code style="font-size:0.78rem;"><?= e($g['token'] ?: '—') ?></code>
-              </td>
-              <td>
-                <span class="badge badge-secondary"><?= $g['permitted_attendees'] ?> pax</span>
-              </td>
-              <td>
-                <?php if ($g['rsvp_status'] === 'accepted'): ?>
-                  <span class="badge badge-success">Accepted</span>
-                <?php elseif ($g['rsvp_status'] === 'declined'): ?>
-                  <span class="badge badge-danger">Declined</span>
-                <?php else: ?>
-                  <span class="badge badge-warning">Pending</span>
-                <?php endif; ?>
-              </td>
+              <td><code style="font-size:12px;color:var(--ds-ink-muted);"><?= e($g['token'] ?: '—') ?></code></td>
+              <td data-sort-val="<?= (int)$g['permitted_attendees'] ?>"><span class="guest-pax-cell"><?= (int)$g['permitted_attendees'] ?></span></td>
               <td>
                 <?php if ($g['is_checked_in']): ?>
-                  <span class="badge badge-success"><?= svgIcon('check', 12) ?> In Venue</span>
+                  <span class="ds-status is-success"><span class="ds-dot ds-dot-success"></span>Checked in</span>
                 <?php else: ?>
-                  <span class="badge badge-secondary">Not Scanned</span>
+                  <span class="ds-status"><span class="ds-dot ds-dot-muted"></span>Not scanned</span>
                 <?php endif; ?>
               </td>
-              <td style="text-align:right;">
-                <div class="actions" style="justify-content:flex-end;">
-                  <?php if (!empty($g['token'])): ?>
-                    <a href="pass.php?token=<?= urlencode($g['token']) ?>" target="_blank" class="btn btn-secondary btn-sm" title="View Digital Pass">
-                      <?= svgIcon('ticket', 14) ?> Pass
-                    </a>
-                    <button type="button" class="btn btn-secondary btn-sm" onclick="copyToClipboard('<?= $passUrl ?>', 'Pass link copied!')" title="Copy Link">
-                      <?= svgIcon('copy', 14) ?>
-                    </button>
-                    <?php if (!empty($g['phone'])): ?>
-                      <a href="<?= $waLink ?>" target="_blank" class="btn btn-secondary btn-sm" title="Send WhatsApp Pass" style="color:#059669;">
-                        <?= svgIcon('whatsapp', 14) ?>
-                      </a>
-                    <?php endif; ?>
-                  <?php endif; ?>
-                  <button type="button" class="btn btn-secondary btn-sm" style="color:var(--danger)" onclick="confirmDeleteGuest(<?= $g['id'] ?>, '<?= addslashes(e($g['full_name'])) ?>', <?= $selectedEventId ?>)" title="Delete Guest">
-                    <?= svgIcon('trash', 14) ?>
-                  </button>
-                </div>
-              </td>
+              <td class="ds-col-actions"><?= ui_row_menu($menuItems, $displayName) ?></td>
             </tr>
           <?php endforeach; ?>
         <?php endif; ?>
       </tbody>
     </table>
+  </div>
+</div>
+
+<!-- Modal: Edit Guest -->
+<div class="modal-backdrop" id="editGuestModal">
+  <div class="modal">
+    <div class="modal-header">
+      <h3 class="modal-title">Edit Guest</h3>
+      <button type="button" class="modal-close" data-modal-close>&times;</button>
+    </div>
+    <form id="editGuestForm" onsubmit="saveGuestEdits(event)">
+      <input type="hidden" id="edit_guest_id">
+      <div class="modal-body">
+        <div id="editGuestError" style="display:none;background:rgba(220,38,38,0.08);border:1px solid rgba(220,38,38,0.25);color:#DC2626;padding:10px 12px;border-radius:8px;font-size:0.84rem;margin-bottom:14px;"></div>
+
+        <div class="form-group">
+          <label class="form-label">Full Name <span style="color:var(--danger)">*</span></label>
+          <input type="text" id="edit_guest_name" class="form-control" required minlength="2" placeholder="Full name">
+        </div>
+
+        <div class="form-group">
+          <label class="form-label">WhatsApp Phone Number</label>
+          <input type="text" id="edit_guest_phone" class="form-control" placeholder="+255712345678 (country code + number)">
+          <small style="color:var(--text-muted);font-size:0.75rem;">Include country code (9–15 digits, e.g. +255712345678 or 0712345678).</small>
+        </div>
+
+        <div class="form-group">
+          <label class="form-label">Email Address</label>
+          <input type="email" id="edit_guest_email" class="form-control" placeholder="guest@example.com">
+        </div>
+
+        <div class="form-grid-2">
+          <div class="form-group">
+            <label class="form-label">Category</label>
+            <select id="edit_guest_category" class="form-control">
+              <?php foreach ($categories as $cat): ?>
+                <option value="<?= $cat['id'] ?>"><?= e($cat['name']) ?></option>
+              <?php endforeach; ?>
+            </select>
+          </div>
+          <div class="form-group">
+            <label class="form-label">Permitted Attendees</label>
+            <input type="number" id="edit_guest_attendees" class="form-control" min="1" max="50" value="1">
+          </div>
+        </div>
+
+        <div class="form-group" style="margin-bottom:0;">
+          <label class="form-label">Notes / Table</label>
+          <input type="text" id="edit_guest_notes" class="form-control" placeholder="Optional seat or table note">
+        </div>
+      </div>
+      <div class="modal-footer">
+        <button type="button" class="btn btn-secondary" data-modal-close>Cancel</button>
+        <button type="submit" class="btn btn-primary" id="saveGuestEditBtn">Save Changes</button>
+      </div>
+    </form>
   </div>
 </div>
 
@@ -501,7 +560,8 @@ async function editCategoryPrompt(id, currentName, currentColor) {
     confirmText: 'Save Changes'
   });
 
-  if (!result || !result.confirmed) return;
+  const confirmed = (result === true) || (result && result.confirmed);
+  if (!confirmed) return;
   const newName = (result.value || '').trim();
   if (!newName) return;
 
@@ -539,7 +599,8 @@ async function deleteCategoryPrompt(id, name) {
     type: 'danger'
   });
 
-  if (!result || !result.confirmed) return;
+  const confirmed = (result === true) || (result && result.confirmed);
+  if (!confirmed) return;
 
   const fd = new URLSearchParams();
   fd.append('action', 'delete');
@@ -565,18 +626,170 @@ async function deleteCategoryPrompt(id, name) {
   }
 }
 
+function openEditGuestModal(guestId) {
+  const row = document.getElementById(`guest-row-${guestId}`);
+  if (!row) return;
+  let g = {};
+  try { g = JSON.parse(row.getAttribute('data-guest') || '{}'); } catch (e) {}
+
+  document.getElementById('edit_guest_id').value = guestId;
+  document.getElementById('edit_guest_name').value = g.full_name || '';
+  document.getElementById('edit_guest_phone').value = g.phone || '';
+  document.getElementById('edit_guest_email').value = g.email || '';
+  document.getElementById('edit_guest_category').value = g.guest_category_id || 1;
+  document.getElementById('edit_guest_attendees').value = g.permitted_attendees || 1;
+  document.getElementById('edit_guest_notes').value = g.notes || '';
+
+  const errEl = document.getElementById('editGuestError');
+  if (errEl) { errEl.style.display = 'none'; errEl.textContent = ''; }
+
+  const modal = document.getElementById('editGuestModal');
+  if (modal) { modal.classList.add('open'); document.body.style.overflow = 'hidden'; }
+}
+
+async function saveGuestEdits(e) {
+  e.preventDefault();
+  const errEl = document.getElementById('editGuestError');
+  const saveBtn = document.getElementById('saveGuestEditBtn');
+  const guestId = parseInt(document.getElementById('edit_guest_id').value, 10);
+  const fullName = document.getElementById('edit_guest_name').value.trim();
+  const phone = document.getElementById('edit_guest_phone').value.trim();
+  const email = document.getElementById('edit_guest_email').value.trim();
+  const categoryId = parseInt(document.getElementById('edit_guest_category').value, 10);
+  const attendees = parseInt(document.getElementById('edit_guest_attendees').value, 10) || 1;
+  const notes = document.getElementById('edit_guest_notes').value.trim();
+
+  const showErr = (msg) => {
+    if (errEl) { errEl.textContent = msg; errEl.style.display = 'block'; }
+  };
+
+  if (fullName.length < 2) {
+    showErr('Guest full name is required.');
+    return;
+  }
+  if (phone) {
+    const digits = phone.replace(/[^0-9]/g, '');
+    if (digits.length < 9 || digits.length > 15) {
+      showErr('Enter a valid WhatsApp phone number with country code (9–15 digits, e.g. +255712345678).');
+      return;
+    }
+  }
+  if (email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+    showErr('Please enter a valid email address.');
+    return;
+  }
+
+  if (errEl) errEl.style.display = 'none';
+  if (saveBtn) { saveBtn.disabled = true; saveBtn.textContent = 'Saving...'; }
+
+  try {
+    const res = await fetch('api/manage_guests.php', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        action: 'edit',
+        guest_id: guestId,
+        full_name: fullName,
+        phone,
+        email,
+        guest_category_id: categoryId,
+        permitted_attendees: attendees,
+        notes
+      })
+    });
+    const data = await res.json();
+    if (!data.success) {
+      showErr(data.message || 'Failed to update guest.');
+      return;
+    }
+
+    const updated = data.guest;
+    const row = document.getElementById(`guest-row-${guestId}`);
+    if (row && updated) {
+      let existing = {};
+      try { existing = JSON.parse(row.getAttribute('data-guest') || '{}'); } catch (ex) {}
+      const merged = Object.assign(existing, {
+        full_name: updated.full_name,
+        phone: updated.phone,
+        email: updated.email,
+        guest_category_id: updated.guest_category_id,
+        permitted_attendees: updated.permitted_attendees,
+        notes: updated.notes
+      });
+      row.setAttribute('data-guest', JSON.stringify(merged));
+
+      const nameEl = row.querySelector('.guest-name-cell');
+      if (nameEl) nameEl.textContent = updated.full_name;
+      const emailEl = row.querySelector('.guest-email-cell');
+      if (emailEl) emailEl.textContent = updated.email || '';
+      const phoneEl = row.querySelector('.guest-phone-cell');
+      if (phoneEl) phoneEl.textContent = updated.phone || '—';
+      const paxEl = row.querySelector('.guest-pax-cell');
+      if (paxEl) paxEl.textContent = String(updated.permitted_attendees);
+      const catEl = row.querySelector('.guest-cat-cell');
+      if (catEl && updated.category_name) catEl.textContent = updated.category_name;
+      if (updated.category_name) row.setAttribute('data-category', updated.category_name);
+      const tbl = document.getElementById('guestsTable');
+      if (tbl && tbl._dsRefresh) tbl._dsRefresh();
+
+      const waLink = row.querySelector('.guest-wa-link');
+      if (waLink && updated.phone_digits) {
+        const waText = encodeURIComponent(`Hello ${updated.full_name}, here is your digital pass for ${merged.event_title || 'the event'}: ${merged.pass_url || ''}`);
+        waLink.href = `https://wa.me/${updated.phone_digits}?text=${waText}`;
+      }
+    }
+
+    const modal = document.getElementById('editGuestModal');
+    if (modal) { modal.classList.remove('open'); document.body.style.overflow = ''; }
+    if (window.Toast) window.Toast.success(data.message || 'Guest updated.');
+  } catch (err) {
+    console.error('Edit guest error:', err);
+    showErr('Network error while saving changes.');
+  } finally {
+    if (saveBtn) { saveBtn.disabled = false; saveBtn.textContent = 'Save Changes'; }
+  }
+}
+
 async function confirmDeleteGuest(guestId, guestName, eventId) {
   const result = await window.showConfirmDialog({
-    title: 'DELETE GUEST RECORD?',
-    subtitle: 'Guest directory and pass revocation',
-    message: `Are you sure you want to remove <strong>${guestName}</strong>?<br><br>Their digital pass, QR tokens, and gate access rights will be permanently revoked.`,
+    title: 'Delete Guest?',
+    subtitle: 'Revoke digital pass & remove guest',
+    message: `Are you sure you want to delete <strong>${guestName}</strong>?<br><br>Their digital pass, QR code, and check-in record will be permanently removed.`,
     confirmText: 'Delete Guest',
     cancelText: 'Cancel',
     type: 'danger'
   });
 
-  if (result && result.confirmed) {
-    location.href = `guests.php?event_id=${eventId}&delete_id=${guestId}`;
+  const confirmed = (result === true) || (result && result.confirmed);
+  if (!confirmed) return;
+
+  try {
+    const res = await fetch('api/manage_guests.php', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ action: 'delete', guest_id: guestId })
+    });
+    const data = await res.json();
+    if (data.success) {
+      const row = document.getElementById(`guest-row-${guestId}`);
+      if (row) {
+        row.style.transition = 'opacity 0.2s ease';
+        row.style.opacity = '0';
+        setTimeout(() => {
+          row.remove();
+          const tbody = document.querySelector('#guestsTable tbody');
+          if (tbody && tbody.querySelectorAll('tr:not(.empty-row)').length === 0) {
+            tbody.innerHTML = '<tr class="empty-row"><td colspan="7">No guests registered for this event yet. Click "Add Guest" above to begin.</td></tr>';
+          }
+        }, 200);
+      }
+      if (window.Toast) window.Toast.success(data.message || 'Guest deleted.');
+    } else {
+      if (window.Toast) window.Toast.error(data.message || 'Failed to delete guest.');
+    }
+  } catch (err) {
+    console.error('Delete guest error:', err);
+    if (window.Toast) window.Toast.error('Network error while deleting guest.');
   }
 }
 

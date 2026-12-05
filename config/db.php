@@ -5,40 +5,132 @@
  * Universal Digital Invitation Design, Distribution & Multi-Method Guest Verification
  */
 
-if (session_status() === PHP_SESSION_NONE) {
-    $sessDir = __DIR__ . '/../storage/sessions';
-    if (!is_dir($sessDir)) {
-        @mkdir($sessDir, 0777, true);
+// Production-Safe Error Handling & Secure File Logging
+@ini_set('display_errors', '0');
+@ini_set('display_startup_errors', '0');
+@ini_set('log_errors', '1');
+error_reporting(E_ALL);
+
+if (!function_exists('app_log_error')) {
+    function app_log_error(string $message, ?Throwable $e = null): void {
+        try {
+            $logDir = __DIR__ . '/../storage/logs';
+            if (!is_dir($logDir)) {
+                @mkdir($logDir, 0755, true);
+            }
+            $logFile = $logDir . '/app_error.log';
+            $detail = $message;
+            if ($e !== null) {
+                $detail .= ' | ' . get_class($e) . ': ' . $e->getMessage() . ' in ' . $e->getFile() . ':' . $e->getLine();
+            }
+            if (defined('DB_PASS') && DB_PASS !== '') {
+                $detail = str_replace(DB_PASS, '[REDACTED]', $detail);
+            }
+            $line = '[' . date('Y-m-d H:i:s') . '] ' . $detail . PHP_EOL;
+            if (!is_dir($logDir) || @file_put_contents($logFile, $line, FILE_APPEND | LOCK_EX) === false) {
+                @error_log($detail);
+            }
+        } catch (Throwable $ignored) {}
     }
-    if (is_dir($sessDir) && is_writable($sessDir)) {
-        session_save_path($sessDir);
+}
+
+if (PHP_SAPI !== 'cli') {
+    set_exception_handler(function (Throwable $e) {
+        app_log_error('Uncaught Exception', $e);
+        if (!headers_sent()) {
+            http_response_code(500);
+        }
+        $errCode = 'ERR-APP';
+        if ($e instanceof PDOException) {
+            $msg = $e->getMessage();
+            $errCode = (stripos($msg, 'could not find driver') !== false || stripos($msg, 'Access denied') !== false || stripos($msg, 'Unknown database') !== false || stripos($msg, 'Connection refused') !== false)
+                ? 'ERR-DB-CONN'
+                : 'ERR-DB-QUERY';
+        }
+        $isApi = (strpos($_SERVER['SCRIPT_NAME'] ?? '', '/api/') !== false);
+        if ($isApi) {
+            if (!headers_sent()) header('Content-Type: application/json; charset=utf-8');
+            echo json_encode(['success' => false, 'code' => $errCode, 'error' => 'An internal server error occurred. Please try again later.']);
+        } else {
+            echo '<!DOCTYPE html><html lang="en"><head><meta charset="UTF-8"><title>Service Temporarily Unavailable</title>'
+               . '<style>body{font-family:system-ui,-apple-system,sans-serif;background:#f8fafc;color:#0f172a;display:flex;align-items:center;justify-content:center;min-height:100vh;margin:0;padding:20px;}'
+               . '.box{max-width:480px;background:#fff;border:1px solid #e2e8f0;border-radius:14px;padding:28px;box-shadow:0 10px 25px rgba(0,0,0,0.06);text-align:center;}'
+               . 'h1{font-size:1.25rem;margin:0 0 8px;}p{font-size:0.92rem;color:#475569;line-height:1.5;margin:0 0 18px;}'
+               . '.code{display:inline-block;font-family:monospace;font-size:0.78rem;background:#f1f5f9;color:#334155;padding:3px 8px;border-radius:6px;margin-bottom:14px;}'
+               . 'a{display:inline-block;padding:9px 18px;background:#FF7A00;color:#fff;text-decoration:none;border-radius:8px;font-weight:600;font-size:0.88rem;}</style></head>'
+               . '<body><div class="box"><h1>Temporary Server Error</h1><p>We encountered an unexpected issue processing this request. The error has been logged securely.</p>'
+               . '<div class="code">Ref: ' . htmlspecialchars($errCode, ENT_QUOTES, 'UTF-8') . '</div><br>'
+               . '<a href="login.php">Return to Login</a></div></body></html>';
+        }
+        exit;
+    });
+
+    register_shutdown_function(function () {
+        $err = error_get_last();
+        if ($err && in_array($err['type'], [E_ERROR, E_PARSE, E_CORE_ERROR, E_COMPILE_ERROR, E_USER_ERROR], true)) {
+            app_log_error('Fatal Error: ' . $err['message'] . ' in ' . $err['file'] . ':' . $err['line']);
+        }
+    });
+}
+
+// PHP 7.4+ Compatibility Polyfills
+if (!function_exists('str_starts_with')) {
+    function str_starts_with(string $haystack, string $needle): bool {
+        return $needle === '' || strncmp($haystack, $needle, strlen($needle)) === 0;
     }
-    @session_start();
+}
+if (!function_exists('str_ends_with')) {
+    function str_ends_with(string $haystack, string $needle): bool {
+        if ($needle === '') return true;
+        $len = strlen($needle);
+        return $len <= strlen($haystack) && substr($haystack, -$len) === $needle;
+    }
+}
+if (!function_exists('str_contains')) {
+    function str_contains(string $haystack, string $needle): bool {
+        return $needle === '' || strpos($haystack, $needle) !== false;
+    }
+}
+
+// Load Central Security Library & Secure Session Initialization
+require_once __DIR__ . '/../includes/security.php';
+sec_init_session();
+
+// Optional Hosting Environment Configuration (config/env.php)
+if (file_exists(__DIR__ . '/env.php')) {
+    require_once __DIR__ . '/env.php';
 }
 
 // System Brand Configuration
-define('APP_NAME', 'Leula Events');
-define('APP_TAGLINE', 'Digital Invitation Design, Distribution & Multi-Method Verification');
-define('APP_VERSION', '2.0.0');
+if (!defined('APP_NAME')) define('APP_NAME', 'Leula Events');
+if (!defined('APP_TAGLINE')) define('APP_TAGLINE', 'Digital Invitation Design, Distribution & Multi-Method Verification');
+if (!defined('APP_VERSION')) define('APP_VERSION', '2.0.0');
+
 $host = $_SERVER['HTTP_HOST'] ?? 'localhost';
 $rawDir = isset($_SERVER['SCRIPT_NAME']) ? str_replace('\\', '/', dirname($_SERVER['SCRIPT_NAME'])) : '';
 if (strpos($rawDir, '/Invitation') !== false || (isset($_SERVER['REQUEST_URI']) && strpos($_SERVER['REQUEST_URI'], '/Invitation') === 0)) {
     $basePath = '/Invitation';
 } else {
-    $basePath = ($rawDir === '/' || $rawDir === '.') ? '' : rtrim($rawDir, '/');
+    $basePath = ($rawDir === '/' || $rawDir === '.' || $rawDir === '\\') ? '' : rtrim($rawDir, '/');
 }
-$protocol = (isset($_SERVER['HTTPS']) && $_SERVER['HTTPS'] === 'on') ? 'https' : 'http';
-define('APP_URL', $protocol . '://' . $host . $basePath);
+$isHttps = (!empty($_SERVER['HTTPS']) && strtolower($_SERVER['HTTPS']) !== 'off')
+    || (isset($_SERVER['HTTP_X_FORWARDED_PROTO']) && strtolower($_SERVER['HTTP_X_FORWARDED_PROTO']) === 'https')
+    || (isset($_SERVER['HTTP_CF_VISITOR']) && strpos($_SERVER['HTTP_CF_VISITOR'], 'https') !== false)
+    || (isset($_SERVER['SERVER_PORT']) && (int)$_SERVER['SERVER_PORT'] === 443);
+$protocol = $isHttps ? 'https' : 'http';
+if (!defined('APP_URL')) {
+    define('APP_URL', $protocol . '://' . $host . $basePath);
+}
 
-// Database Credentials (XAMPP Defaults)
-define('DB_HOST', '127.0.0.1');
-define('DB_PORT', '3306');
-define('DB_NAME', 'invitation_system');
-define('DB_USER', 'root');
-define('DB_PASS', '');
+// Database Credentials (supports config/env.php, environment variables, or local XAMPP defaults)
+if (!defined('DB_HOST')) define('DB_HOST', getenv('DB_HOST') ?: '127.0.0.1');
+if (!defined('DB_PORT')) define('DB_PORT', getenv('DB_PORT') ?: '3306');
+if (!defined('DB_NAME')) define('DB_NAME', getenv('DB_NAME') ?: 'invitation_system');
+if (!defined('DB_USER')) define('DB_USER', getenv('DB_USER') ?: 'root');
+if (!defined('DB_PASS')) define('DB_PASS', getenv('DB_PASS') !== false ? getenv('DB_PASS') : '');
 
 /**
- * Get Database Connection with Automatic Fallback
+ * Get Database Connection with Hosting Socket Fallback & Schema-Safe SQLite Fallback
  */
 function get_db(): PDO {
     static $pdo = null;
@@ -46,78 +138,127 @@ function get_db(): PDO {
         return $pdo;
     }
 
-    try {
-        // Try connecting to MySQL
-        $dsn = "mysql:host=" . DB_HOST . ";port=" . DB_PORT . ";dbname=" . DB_NAME . ";charset=utf8mb4";
-        $options = [
-            PDO::ATTR_ERRMODE            => PDO::ERRMODE_EXCEPTION,
-            PDO::ATTR_DEFAULT_FETCH_MODE => PDO::FETCH_ASSOC,
-            PDO::ATTR_EMULATE_PREPARES   => false,
-            PDO::ATTR_TIMEOUT            => 2,
-        ];
-        $pdo = new PDO($dsn, DB_USER, DB_PASS, $options);
+    $options = [
+        PDO::ATTR_ERRMODE            => PDO::ERRMODE_EXCEPTION,
+        PDO::ATTR_DEFAULT_FETCH_MODE => PDO::FETCH_ASSOC,
+        PDO::ATTR_EMULATE_PREPARES   => false,
+        PDO::ATTR_TIMEOUT            => 3,
+    ];
+
+    $hostsToTry = [DB_HOST];
+    if (DB_HOST === '127.0.0.1') $hostsToTry[] = 'localhost';
+    elseif (DB_HOST === 'localhost') $hostsToTry[] = '127.0.0.1';
+
+    $lastMysqlErr = null;
+    foreach ($hostsToTry as $tryHost) {
         try {
-            $pdo->exec("SET SESSION max_allowed_packet = 67108864;");
-        } catch (Throwable $t) {}
-        try {
-            $pdo->exec("SET GLOBAL max_allowed_packet = 67108864;");
-        } catch (Throwable $t) {}
-        return $pdo;
-    } catch (PDOException $e) {
-        // Try creating MySQL database if it just doesn't exist
-        try {
-            $rootDsn = "mysql:host=" . DB_HOST . ";port=" . DB_PORT . ";charset=utf8mb4";
-            $rootPdo = new PDO($rootDsn, DB_USER, DB_PASS, [PDO::ATTR_TIMEOUT => 2]);
-            $rootPdo->exec("CREATE DATABASE IF NOT EXISTS `" . DB_NAME . "` DEFAULT CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci");
+            $dsn = "mysql:host=" . $tryHost . ";port=" . DB_PORT . ";dbname=" . DB_NAME . ";charset=utf8mb4";
             $pdo = new PDO($dsn, DB_USER, DB_PASS, $options);
-            
-            // Seed schema from database.sql if present
-            $sqlFile = dirname(__DIR__) . '/database.sql';
-            if (file_exists($sqlFile)) {
-                $sqlContent = file_get_contents($sqlFile);
-                $pdo->exec($sqlContent);
+            try { $pdo->exec("SET SESSION max_allowed_packet = 67108864;"); } catch (Throwable $t) {}
+            if (empty($_SESSION['_mysql_schema_checked'])) {
+                ensure_mysql_columns($pdo);
+                $_SESSION['_mysql_schema_checked'] = 1;
             }
             return $pdo;
-        } catch (Exception $ex) {
-            // If MySQL is completely stopped or unconfigured, gracefully fallback to high-speed SQLite
-            // to ensure the user's application NEVER breaks or throws a fatal 500 error!
-            $sqlitePath = __DIR__ . '/invitation_system.sqlite';
-            $isNew = !file_exists($sqlitePath);
+        } catch (PDOException $e) {
+            $lastMysqlErr = $e;
+        }
+    }
+
+    if ($lastMysqlErr !== null) {
+        app_log_error('MySQL connection failed for host "' . DB_HOST . '" db "' . DB_NAME . '"', $lastMysqlErr);
+    }
+
+    // Try creating MySQL database if it simply doesn't exist yet (local dev)
+    try {
+        $rootDsn = "mysql:host=" . DB_HOST . ";port=" . DB_PORT . ";charset=utf8mb4";
+        $rootPdo = new PDO($rootDsn, DB_USER, DB_PASS, [PDO::ATTR_TIMEOUT => 2]);
+        $rootPdo->exec("CREATE DATABASE IF NOT EXISTS `" . DB_NAME . "` DEFAULT CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci");
+        $dsn = "mysql:host=" . DB_HOST . ";port=" . DB_PORT . ";dbname=" . DB_NAME . ";charset=utf8mb4";
+        $pdo = new PDO($dsn, DB_USER, DB_PASS, $options);
+        $sqlFile = dirname(__DIR__) . '/database.sql';
+        if (file_exists($sqlFile)) {
+            $pdo->exec(file_get_contents($sqlFile));
+        }
+        return $pdo;
+    } catch (Throwable $ex) {
+        // Fallback to SQLite if pdo_sqlite is available
+        $sqlitePath = __DIR__ . '/invitation_system.sqlite';
+        if (!is_writable(__DIR__) && !file_exists($sqlitePath)) {
+            $sqlitePath = sys_get_temp_dir() . '/leula_invitation_system.sqlite';
+        }
+        $isNew = !file_exists($sqlitePath);
+        try {
             $pdo = new PDO('sqlite:' . $sqlitePath, null, null, [
                 PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION,
                 PDO::ATTR_DEFAULT_FETCH_MODE => PDO::FETCH_ASSOC,
             ]);
-            if ($isNew) {
-                init_sqlite_schema($pdo);
-            }
-            $pdo->exec("CREATE TABLE IF NOT EXISTS invitation_designs (
-                id INTEGER PRIMARY KEY AUTOINCREMENT,
-                event_id INTEGER NOT NULL,
-                name TEXT,
-                orientation TEXT DEFAULT 'portrait',
-                width INTEGER DEFAULT 420,
-                height INTEGER DEFAULT 640,
-                background_color TEXT DEFAULT '#FFFFFF',
-                canvas_data TEXT,
-                canva_bg_data BLOB,
-                canva_bg_mime TEXT,
-                created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
-                updated_at DATETIME DEFAULT CURRENT_TIMESTAMP
-            )");
-            $pdo->exec("CREATE TABLE IF NOT EXISTS audit_logs (
-                id INTEGER PRIMARY KEY AUTOINCREMENT,
-                user_id INTEGER,
-                organization_id INTEGER,
-                event_type TEXT NOT NULL,
-                action TEXT NOT NULL,
-                description TEXT,
-                ip_address TEXT,
-                user_agent TEXT,
-                created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
-                updated_at DATETIME DEFAULT CURRENT_TIMESTAMP
-            )");
-            return $pdo;
+        } catch (Throwable $sqliteEx) {
+            app_log_error('Database connection failed (MySQL & SQLite unavailable)', $sqliteEx);
+            throw $sqliteEx;
         }
+        if ($isNew) {
+            init_sqlite_schema($pdo);
+        }
+        ensure_sqlite_columns($pdo);
+        return $pdo;
+    }
+}
+
+function ensure_mysql_columns(PDO $pdo): void {
+    try {
+        $col = $pdo->query("SHOW COLUMNS FROM gates LIKE 'allowed_categories'")->fetch();
+        if (!$col) {
+            $pdo->exec("ALTER TABLE gates ADD COLUMN allowed_categories VARCHAR(255) NOT NULL DEFAULT 'all' AFTER is_active");
+        }
+    } catch (Throwable $t) {
+        app_log_error('MySQL schema check failed', $t);
+    }
+}
+
+function ensure_sqlite_columns(PDO $pdo): void {
+    try {
+        foreach (['events', 'guests'] as $tbl) {
+            $cols = $pdo->query("PRAGMA table_info({$tbl})")->fetchAll();
+            $names = array_column($cols, 'name');
+            if (!empty($names) && !in_array('deleted_at', $names, true)) {
+                $pdo->exec("ALTER TABLE {$tbl} ADD COLUMN deleted_at DATETIME DEFAULT NULL");
+            }
+        }
+        $pdo->exec("CREATE TABLE IF NOT EXISTS event_categories (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            name TEXT NOT NULL,
+            slug TEXT,
+            icon TEXT,
+            description TEXT
+        )");
+        $pdo->exec("CREATE TABLE IF NOT EXISTS invitation_designs (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            event_id INTEGER NOT NULL,
+            name TEXT,
+            orientation TEXT DEFAULT 'portrait',
+            width INTEGER DEFAULT 420,
+            height INTEGER DEFAULT 640,
+            background_color TEXT DEFAULT '#FFFFFF',
+            canvas_data TEXT,
+            canva_bg_data BLOB,
+            canva_bg_mime TEXT,
+            created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+            updated_at DATETIME DEFAULT CURRENT_TIMESTAMP
+        )");
+        $pdo->exec("CREATE TABLE IF NOT EXISTS audit_logs (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            user_id INTEGER,
+            event_type TEXT NOT NULL,
+            action TEXT NOT NULL,
+            description TEXT,
+            ip_address TEXT,
+            user_agent TEXT,
+            created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+            updated_at DATETIME DEFAULT CURRENT_TIMESTAMP
+        )");
+    } catch (Throwable $t) {
+        app_log_error('SQLite schema migration check failed', $t);
     }
 }
 
@@ -128,7 +269,6 @@ function init_sqlite_schema(PDO $pdo) {
     $schema = "
     CREATE TABLE IF NOT EXISTS users (
         id INTEGER PRIMARY KEY AUTOINCREMENT,
-        organization_id INTEGER DEFAULT 1,
         role_id INTEGER DEFAULT 1,
         name TEXT NOT NULL,
         email TEXT UNIQUE NOT NULL,
@@ -141,7 +281,6 @@ function init_sqlite_schema(PDO $pdo) {
 
     CREATE TABLE IF NOT EXISTS events (
         id INTEGER PRIMARY KEY AUTOINCREMENT,
-        organization_id INTEGER DEFAULT 1,
         created_by INTEGER DEFAULT 1,
         event_category_id INTEGER DEFAULT 1,
         title TEXT NOT NULL,
@@ -158,9 +297,8 @@ function init_sqlite_schema(PDO $pdo) {
         guest_capacity INTEGER DEFAULT 500,
         status TEXT DEFAULT 'published',
         is_published INTEGER DEFAULT 1,
-        rsvp_enabled INTEGER DEFAULT 1,
-        rsvp_deadline TEXT,
-        created_at DATETIME DEFAULT CURRENT_TIMESTAMP
+        created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+        deleted_at DATETIME DEFAULT NULL
     );
 
     CREATE TABLE IF NOT EXISTS guest_categories (
@@ -173,7 +311,6 @@ function init_sqlite_schema(PDO $pdo) {
 
     CREATE TABLE IF NOT EXISTS guests (
         id INTEGER PRIMARY KEY AUTOINCREMENT,
-        organization_id INTEGER DEFAULT 1,
         event_id INTEGER NOT NULL,
         guest_category_id INTEGER DEFAULT 1,
         first_name TEXT NOT NULL,
@@ -185,7 +322,8 @@ function init_sqlite_schema(PDO $pdo) {
         notes TEXT,
         status TEXT DEFAULT 'active',
         is_checked_in INTEGER DEFAULT 0,
-        created_at DATETIME DEFAULT CURRENT_TIMESTAMP
+        created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+        deleted_at DATETIME DEFAULT NULL
     );
 
     CREATE TABLE IF NOT EXISTS gates (
@@ -201,7 +339,6 @@ function init_sqlite_schema(PDO $pdo) {
 
     CREATE TABLE IF NOT EXISTS invitations (
         id INTEGER PRIMARY KEY AUTOINCREMENT,
-        organization_id INTEGER DEFAULT 1,
         event_id INTEGER NOT NULL,
         guest_id INTEGER NOT NULL,
         reference_code TEXT UNIQUE NOT NULL,
@@ -225,21 +362,9 @@ function init_sqlite_schema(PDO $pdo) {
         created_at DATETIME DEFAULT CURRENT_TIMESTAMP
     );
 
-    CREATE TABLE IF NOT EXISTS rsvp_records (
-        id INTEGER PRIMARY KEY AUTOINCREMENT,
-        invitation_id INTEGER NOT NULL,
-        guest_id INTEGER NOT NULL,
-        event_id INTEGER NOT NULL,
-        response TEXT NOT NULL,
-        attendee_count INTEGER DEFAULT 1,
-        dietary_notes TEXT,
-        message TEXT,
-        responded_at DATETIME DEFAULT CURRENT_TIMESTAMP
-    );
-
     CREATE TABLE IF NOT EXISTS check_ins (
         id INTEGER PRIMARY KEY AUTOINCREMENT,
-        invitation_id INTEGER NOT NULL,
+        invitation_id INTEGER NOT NULL UNIQUE,
         guest_id INTEGER NOT NULL,
         event_id INTEGER NOT NULL,
         gate_id INTEGER DEFAULT 1,
@@ -253,7 +378,7 @@ function init_sqlite_schema(PDO $pdo) {
     $pdo->exec($schema);
 
     // Seed default admin user (password: password123)
-    $passHash = password_hash('password123', PASSWORD_BCRYPT);
+    $passHash = sec_hash_password(bin2hex(random_bytes(16)));
     $pdo->exec("INSERT OR IGNORE INTO users (id, name, email, password, phone, role_id) VALUES 
         (1, 'System Administrator', 'admin@leulaevents.com', '{$passHash}', '+255 711 000 001', 1),
         (2, 'Sarah Mwangi (Director)', 'organizer@leulaevents.com', '{$passHash}', '+255 712 345 678', 2),
@@ -306,13 +431,6 @@ function init_sqlite_schema(PDO $pdo) {
         (5, 5, 'DEMO-TOKEN-REG-NEE-05')
     ");
 
-    // Seed Initial RSVP
-    $pdo->exec("INSERT OR IGNORE INTO rsvp_records (id, invitation_id, guest_id, event_id, response, attendee_count) VALUES
-        (1, 1, 1, 1, 'accepted', 2),
-        (2, 2, 2, 1, 'accepted', 2),
-        (3, 3, 3, 1, 'tentative', 1)
-    ");
-
     // Seed Check-ins
     $pdo->exec("INSERT OR IGNORE INTO check_ins (id, invitation_id, guest_id, event_id, gate_id, verified_by, attendee_count) VALUES
         (1, 1, 1, 1, 1, 1, 2)
@@ -330,8 +448,14 @@ function auth_user() {
 }
 
 function require_auth() {
+    sec_enforce_session_timeouts();
     if (!auth_user()) {
         header('Location: login.php');
+        exit;
+    }
+    $script = basename($_SERVER['SCRIPT_NAME'] ?? '');
+    if (!empty($_SESSION['auth_must_change_pw']) && !in_array($script, ['change_password.php', 'logout.php'], true)) {
+        header('Location: change_password.php');
         exit;
     }
 }
@@ -505,20 +629,13 @@ function db_insert(string $table, array $data): int {
 
     // Auto-inject mandatory foreign keys and timestamps if missing
     $now = date('Y-m-d H:i:s');
-    $orgId = $_SESSION['user']['organization_id'] ?? 1;
     $userId = $_SESSION['user_id'] ?? 1;
 
-    if (in_array($table, ['guests', 'invitations', 'events']) && !isset($data['organization_id'])) {
-        $data['organization_id'] = $orgId;
-    }
     if ($table === 'events' && !isset($data['created_by'])) {
         $data['created_by'] = $userId;
     }
     if ($table === 'check_ins' && !isset($data['checked_in_at'])) {
         $data['checked_in_at'] = $now;
-    }
-    if ($table === 'rsvp_records' && !isset($data['responded_at'])) {
-        $data['responded_at'] = $now;
     }
     if ($table === 'guests' && !isset($data['status'])) {
         $data['status'] = 'active';
@@ -554,17 +671,15 @@ function db_update(string $table, array $data, string $where, array $whereParams
     return $stmt->rowCount();
 }
 
-function audit_log(string $eventType, string $action, ?string $description = null, ?int $userId = null, ?int $orgId = null): int {
+function audit_log(string $eventType, string $action, ?string $description = null, ?int $userId = null): int {
     try {
         $user = auth_user();
         $userId = $userId ?? ($user['id'] ?? null);
-        $orgId = $orgId ?? ($user['organization_id'] ?? 1);
         $ip = $_SERVER['REMOTE_ADDR'] ?? '127.0.0.1';
         $agent = $_SERVER['HTTP_USER_AGENT'] ?? 'CLI/Browser';
 
         return db_insert('audit_logs', [
             'user_id' => $userId,
-            'organization_id' => $orgId,
             'event_type' => $eventType,
             'action' => $action,
             'description' => $description,

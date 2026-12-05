@@ -765,67 +765,18 @@
   }
 
   // ------------------------------------------------------------------
-  // Sample Studio Portrait Generator (Replaceable Photo Placeholder)
-  // Generates a high-fashion editorial portrait illustration data-URL
-  // that users can replace with their own uploaded JPG/PNG/WebP photo.
+  // Ornamental Botanical Frame Placeholder (No people / couple silhouettes)
   // ------------------------------------------------------------------
-  function samplePortraitDataUrl(style = 'couple_floral', accent = '#B8955A', bg = '#F4EDE2') {
-    const dark = darken(accent, 0.38);
+  function samplePortraitDataUrl(style = 'floral_crest', accent = '#B8955A', bg = '#F4EDE2') {
     const soft = lighten(accent, 0.42);
-    let art = '';
-    if (style === 'corporate_speaker') {
-      art = `
-        <rect width="300" height="360" fill="${bg}"/>
-        <circle cx="150" cy="145" r="110" fill="${soft}" fill-opacity="0.35"/>
-        <circle cx="150" cy="122" r="44" fill="#D8B89A"/>
-        <path d="M114 108 C118 76 182 76 186 108 C175 94 125 94 114 108Z" fill="#2A2421"/>
-        <path d="M72 320 C76 226 112 192 150 192 C188 192 224 226 228 320Z" fill="#1E293B"/>
-        <polygon points="150,192 132,258 150,285 168,258" fill="#F8FAFC"/>
-        <polygon points="150,206 143,262 150,278 157,262" fill="${accent}"/>
-      `;
-    } else if (style === 'african_royalty') {
-      art = `
-        <rect width="300" height="360" fill="${bg}"/>
-        <circle cx="150" cy="165" r="118" fill="${accent}" fill-opacity="0.18"/>
-        <!-- Regal Gele / Headwrap & Agbada Silhouette -->
-        <path d="M78 118 C82 54 218 54 222 118 C200 142 100 142 78 118Z" fill="${accent}"/>
-        <path d="M92 112 C115 74 185 74 208 112" fill="none" stroke="#FFF8E7" stroke-width="2.5"/>
-        <circle cx="150" cy="144" r="40" fill="#6E4730"/>
-        <circle cx="106" cy="152" r="6" fill="#D4AF37"/>
-        <circle cx="194" cy="152" r="6" fill="#D4AF37"/>
-        <path d="M64 335 C74 232 108 202 150 202 C192 202 226 232 236 335Z" fill="${dark}"/>
-        <path d="M116 205 Q150 245 184 205" fill="none" stroke="#D4AF37" stroke-width="5"/>
-      `;
-    } else if (style === 'celebrant_portrait') {
-      art = `
-        <rect width="300" height="360" fill="${bg}"/>
-        <circle cx="150" cy="155" r="115" fill="${soft}" fill-opacity="0.35"/>
-        <path d="M116 90 L126 68 L140 82 L150 62 L160 82 L174 68 L184 90Z" fill="${accent}"/>
-        <circle cx="150" cy="134" r="42" fill="#C69472"/>
-        <path d="M76 330 C84 228 114 196 150 196 C186 196 216 228 224 330Z" fill="${accent}"/>
-        <path d="M112 200 Q150 238 188 200" fill="none" stroke="#FFFFFF" stroke-width="3"/>
-      `;
-    } else {
-      // Romantic Couple Editorial Portrait
-      art = `
-        <rect width="300" height="360" fill="${bg}"/>
-        <circle cx="150" cy="165" r="122" fill="${soft}" fill-opacity="0.32"/>
-        <!-- Groom Silhouette -->
-        <circle cx="122" cy="126" r="34" fill="#C89F81"/>
-        <path d="M94 114 C98 86 146 86 150 114 C138 100 106 100 94 114Z" fill="#2C221E"/>
-        <path d="M56 335 C62 232 90 186 126 186 C158 186 180 225 186 335Z" fill="#232020"/>
-        <polygon points="124,186 112,238 124,256 136,238" fill="#FFFFFF"/>
-        <!-- Bride Silhouette -->
-        <circle cx="178" cy="142" r="32" fill="#D7B196"/>
-        <path d="M150 132 C154 102 204 102 208 138 C196 120 162 120 150 132Z" fill="#3B2B23"/>
-        <path d="M188 122 Q232 165 244 265" fill="none" stroke="#FFFFFF" stroke-width="14" stroke-opacity="0.55" stroke-linecap="round"/>
-        <path d="M118 335 C124 242 150 202 180 202 C210 202 236 242 244 335Z" fill="#FAF6F0" stroke="${accent}" stroke-width="1.2"/>
-        <!-- Mini floral bouquet -->
-        <circle cx="164" cy="268" r="16" fill="${soft}"/>
-        <circle cx="182" cy="274" r="14" fill="#FFFFFF"/>
-        <circle cx="172" cy="258" r="12" fill="${accent}" fill-opacity="0.65"/>
-      `;
-    }
+    const art = `
+      <rect width="300" height="360" fill="${bg}"/>
+      <circle cx="150" cy="180" r="110" fill="none" stroke="${accent}" stroke-width="1.5" stroke-opacity="0.45"/>
+      <circle cx="150" cy="180" r="96" fill="none" stroke="${accent}" stroke-width="0.8" stroke-dasharray="4 4" stroke-opacity="0.4"/>
+      <circle cx="150" cy="180" r="68" fill="${soft}" fill-opacity="0.22"/>
+      <polygon points="150,128 164,166 202,180 164,194 150,232 136,194 98,180 136,166" fill="none" stroke="${accent}" stroke-width="1.4" stroke-opacity="0.65"/>
+      <circle cx="150" cy="180" r="6" fill="${accent}" fill-opacity="0.7"/>
+    `;
     const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 300 360" width="300" height="360">${art}</svg>`;
     return 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(svg);
   }

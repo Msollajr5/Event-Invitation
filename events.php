@@ -27,7 +27,6 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action'])) {
         if (!empty($title)) {
             $slug = strtolower(trim(preg_replace('/[^A-Za-z0-9-]+/', '-', $title))) . '-' . rand(100, 999);
             $eventId = db_insert('events', [
-                'organization_id' => $user['organization_id'] ?? 1,
                 'created_by' => $userId,
                 'title' => $title,
                 'slug' => $slug,
@@ -199,101 +198,96 @@ require_once __DIR__ . '/includes/header.php';
 ?>
 
 <!-- Page Header -->
-<div class="page-header">
+<div class="ds-header">
   <div>
-    <h1 class="page-title">Events Registry</h1>
-    <p class="page-subtitle">
-      <?= ($roleId === 1) ? 'Global Event Master Directory & Access Control' : 'Your Managed Events & Security Portals' ?>
-    </p>
+    <h1 class="ds-title">Events</h1>
+    <p class="ds-subtitle">Manage events, schedules and venues</p>
   </div>
-  <div class="page-actions">
-    <button type="button" class="btn btn-primary" data-modal-open="createEventModal">
-      <?= svgIcon('plus', 16) ?> Create New Event
+  <div class="ds-header-actions">
+    <button type="button" class="ds-btn ds-btn-primary" data-modal-open="createEventModal">
+      <?= svgIcon('plus', 15) ?> New event
     </button>
   </div>
 </div>
 
-<!-- Filter Bar -->
-<div class="filter-bar">
-  <div class="search-box">
-    <?= svgIcon('search', 16) ?>
-    <input type="text" placeholder="Search events by title, venue or date..." data-table-search="#eventsTable">
-  </div>
-</div>
+<!-- Single Glass Card: Toolbar + Table -->
+<div class="ds-table-card">
+  <?= ui_filter_bar([
+    'table' => '#eventsTable',
+    'searchPlaceholder' => 'Search events by title, venue, or date...',
+    'unitSingular' => 'event',
+    'unitPlural' => 'events',
+    'totalCount' => count($events),
+    'filters' => [
+      [
+        'key' => 'status',
+        'label' => 'Status',
+        'options' => [
+          ['value' => 'published', 'label' => 'Published'],
+          ['value' => 'draft', 'label' => 'Draft'],
+          ['value' => 'archived', 'label' => 'Archived']
+        ]
+      ]
+    ]
+  ]) ?>
 
-<!-- Events Table Card -->
-<div class="card">
-  <div class="table-responsive">
-    <table class="data-table" id="eventsTable">
+  <div class="ds-table-wrap">
+    <table class="ds-table" id="eventsTable" data-page-size="15">
       <thead>
         <tr>
-          <th>Event Title</th>
-          <th>Date & Schedule</th>
-          <th>Venue Location</th>
-          <th>Capacity & Guests</th>
-          <th>Gates</th>
-          <th>Status</th>
-          <th style="text-align:right;">Actions</th>
+          <th data-sort>Event</th>
+          <th data-sort>Date</th>
+          <th data-sort>Venue</th>
+          <th data-sort>Guests</th>
+          <th data-sort>Status</th>
+          <th style="text-align:right;width:64px;"></th>
         </tr>
       </thead>
       <tbody>
         <?php if (empty($events)): ?>
-          <tr class="empty-row"><td colspan="7">No events registered yet under your account. Click "Create New Event" to get started.</td></tr>
+          <tr class="empty-row"><td colspan="6"><?= ui_empty_state('No events created yet.', 'New event', null, 'data-modal-open="createEventModal"') ?></td></tr>
         <?php else: ?>
-          <?php foreach ($events as $evt): 
-            $isArchived = ($evt['status'] === 'archived');
+          <?php foreach ($events as $evt):
+            $statusKey = ($evt['status'] === 'archived') ? 'archived' : (($evt['status'] === 'draft') ? 'draft' : 'published');
+            $evtJson = htmlspecialchars(json_encode($evt), ENT_QUOTES, 'UTF-8');
+            $safeTitle = htmlspecialchars(addslashes($evt['title']), ENT_QUOTES, 'UTF-8');
           ?>
-            <tr style="<?= $isArchived ? 'opacity:0.65;background:rgba(0,0,0,0.02);' : '' ?>">
+            <tr id="event-row-<?= (int)$evt['id'] ?>" data-status="<?= $statusKey ?>">
               <td>
-                <a href="event-detail.php?id=<?= $evt['id'] ?>" style="font-weight:700;color:var(--text-primary);font-size:0.95rem;">
+                <a href="dashboard.php?event_id=<?= (int)$evt['id'] ?>" style="font-weight:500;color:var(--ds-ink);">
                   <?= e($evt['title']) ?>
                 </a>
-                <div style="font-size:0.75rem;color:var(--text-muted);margin-top:2px;">
-                  ID: #<?= $evt['id'] ?> &bull; Capacity: <?= number_format($evt['guest_capacity']) ?>
-                </div>
+                <div style="font-size:12px;color:var(--ds-ink-muted);">Capacity: <?= number_format($evt['guest_capacity']) ?></div>
+              </td>
+              <td data-sort-val="<?= e($evt['start_date']) ?>" style="white-space:nowrap;">
+                <div><?= date('M d, Y', strtotime($evt['start_date'])) ?></div>
+                <div style="font-size:12px;color:var(--ds-ink-muted);"><?= e($evt['start_time']) ?></div>
               </td>
               <td>
-                <div style="font-weight:600;"><?= date('M d, Y', strtotime($evt['start_date'])) ?></div>
-                <div style="font-size:0.75rem;color:var(--text-muted);"><?= e($evt['start_time']) ?> – <?= e($evt['end_time'] ?: 'Close') ?></div>
+                <div><?= e($evt['venue_name']) ?></div>
+                <div style="font-size:12px;color:var(--ds-ink-muted);"><?= e($evt['venue_address']) ?></div>
+              </td>
+              <td data-sort-val="<?= (int)$evt['guest_count'] ?>">
+                <div style="font-weight:500;"><?= number_format($evt['guest_count']) ?> invited</div>
+                <div style="font-size:12px;color:var(--ds-ink-muted);"><?= (int)$evt['checkin_count'] ?> checked in</div>
               </td>
               <td>
-                <div style="font-weight:600;color:var(--text-primary);"><?= e($evt['venue_name']) ?></div>
-                <div style="font-size:0.75rem;color:var(--text-muted);"><?= e($evt['venue_address']) ?></div>
-              </td>
-              <td>
-                <div style="font-weight:700;"><?= number_format($evt['guest_count']) ?> <span style="font-size:0.75rem;color:var(--text-muted);font-weight:500;">/ <?= number_format($evt['guest_capacity']) ?></span></div>
-                <div style="font-size:0.75rem;color:var(--success);font-weight:600;"><?= $evt['checkin_count'] ?> checked in</div>
-              </td>
-              <td>
-                <span class="badge badge-secondary"><?= $evt['gate_count'] ?> Gate<?= $evt['gate_count'] == 1 ? '' : 's' ?></span>
-              </td>
-              <td>
-                <?php if ($isArchived): ?>
-                  <span class="badge badge-secondary">Archived</span>
-                <?php elseif ($evt['status'] === 'draft'): ?>
-                  <span class="badge badge-warning">Draft</span>
+                <?php if ($statusKey === 'published'): ?>
+                  <span class="ds-status is-success"><span class="ds-dot ds-dot-success"></span>Published</span>
+                <?php elseif ($statusKey === 'draft'): ?>
+                  <span class="ds-status"><span class="ds-dot ds-dot-muted"></span>Draft</span>
                 <?php else: ?>
-                  <span class="badge badge-success">Published</span>
+                  <span class="ds-status"><span class="ds-dot ds-dot-muted"></span>Archived</span>
                 <?php endif; ?>
               </td>
               <td style="text-align:right;">
-                <div class="actions" style="justify-content:flex-end;">
-                  <button type="button" class="btn btn-secondary btn-sm" onclick="openEditEventModal(<?= htmlspecialchars(json_encode($evt), ENT_QUOTES, 'UTF-8') ?>)" title="Edit Event Details">
-                    <?= svgIcon('edit', 14) ?> Edit
-                  </button>
-                  <a href="designer.php?event_id=<?= $evt['id'] ?>" class="btn btn-secondary btn-sm" title="Design Invitation Card">
-                    <?= svgIcon('palette', 14) ?> Cards
-                  </a>
-                  <a href="guests.php?event_id=<?= $evt['id'] ?>" class="btn btn-secondary btn-sm" title="Manage Guest Directory">
-                    <?= svgIcon('users', 14) ?> Guests
-                  </a>
-                  <a href="scanner.php?event_id=<?= $evt['id'] ?>" class="btn btn-primary btn-sm" title="Launch Gate Scanner">
-                    <?= svgIcon('qr', 14) ?> Scan
-                  </a>
-                  <button type="button" class="btn btn-secondary btn-sm" onclick="confirmDeleteEvent(<?= $evt['id'] ?>, '<?= htmlspecialchars(addslashes($evt['title']), ENT_QUOTES, 'UTF-8') ?>', <?= (int)$evt['guest_count'] ?>)" title="Delete / Archive Event" style="color:var(--danger);">
-                    <?= svgIcon('trash', 14) ?>
-                  </button>
-                </div>
+                <?= ui_row_menu([
+                  ['label' => 'Edit', 'onclick' => "openEditEventModal({$evtJson})"],
+                  ['label' => 'Manage guests', 'href' => 'guests.php?event_id=' . (int)$evt['id']],
+                  ['label' => 'Card designer', 'href' => 'invitation_studio.php?event_id=' . (int)$evt['id']],
+                  ['label' => 'Open scanner', 'href' => 'scanner.php?event_id=' . (int)$evt['id']],
+                  ['label' => 'Delete', 'danger' => true, 'onclick' => "confirmDeleteEvent(" . (int)$evt['id'] . ", '{$safeTitle}', " . (int)$evt['guest_count'] . ")"]
+                ]) ?>
               </td>
             </tr>
           <?php endforeach; ?>
@@ -303,146 +297,152 @@ require_once __DIR__ . '/includes/header.php';
   </div>
 </div>
 
-<!-- Modal: Create New Event -->
-<div class="modal-backdrop" id="createEventModal">
-  <div class="modal modal-lg">
+<!-- Modal: Create new event -->
+<div class="modal-backdrop" id="createEventModal" role="dialog" aria-modal="true" aria-labelledby="createEventModalTitle">
+  <div class="modal">
     <div class="modal-header">
-      <h3 class="modal-title">Create New Event</h3>
-      <button type="button" class="modal-close" data-modal-close>&times;</button>
+      <h3 class="modal-title" id="createEventModalTitle">Create new event</h3>
+      <button type="button" class="modal-close" data-modal-close aria-label="Close modal">&times;</button>
     </div>
-    <form method="POST" action="events.php">
+    <form method="POST" action="events.php" id="createEventForm" novalidate>
       <input type="hidden" name="action" value="create_event">
       <div class="modal-body">
         <div class="form-group">
-          <label class="form-label">Event Title <span style="color:var(--danger)">*</span></label>
-          <input type="text" name="title" class="form-control" placeholder="Annual Fintech Gala & Awards 2026" required>
+          <label class="form-label" for="create_title">Event title<span class="ds-req" aria-hidden="true">*</span></label>
+          <input type="text" id="create_title" name="title" class="form-control" placeholder="Annual Fintech Gala &amp; Awards 2026" required>
+          <div class="ds-field-error" data-error-for="create_title">Please enter an event title.</div>
         </div>
 
         <div class="form-grid-2">
           <div class="form-group">
-            <label class="form-label">Start Date <span style="color:var(--danger)">*</span></label>
-            <input type="date" name="start_date" class="form-control" value="<?= date('Y-m-d', strtotime('+7 days')) ?>" required>
+            <label class="form-label" for="create_start_date">Start date<span class="ds-req" aria-hidden="true">*</span></label>
+            <input type="date" id="create_start_date" name="start_date" class="form-control" value="<?= date('Y-m-d', strtotime('+7 days')) ?>" required>
+            <div class="ds-field-error" data-error-for="create_start_date">Please select a start date.</div>
           </div>
           <div class="form-group">
-            <label class="form-label">End Date</label>
-            <input type="date" name="end_date" class="form-control" value="<?= date('Y-m-d', strtotime('+7 days')) ?>">
-          </div>
-        </div>
-
-        <div class="form-grid-2">
-          <div class="form-group">
-            <label class="form-label">Start Time</label>
-            <input type="time" name="start_time" class="form-control" value="18:00" required>
-          </div>
-          <div class="form-group">
-            <label class="form-label">End Time</label>
-            <input type="time" name="end_time" class="form-control" value="23:30">
+            <label class="form-label" for="create_end_date">End date</label>
+            <input type="date" id="create_end_date" name="end_date" class="form-control" value="<?= date('Y-m-d', strtotime('+7 days')) ?>">
           </div>
         </div>
 
         <div class="form-grid-2">
           <div class="form-group">
-            <label class="form-label">Venue Name <span style="color:var(--danger)">*</span></label>
-            <input type="text" name="venue_name" class="form-control" placeholder="Serena Grand Ballroom" required>
+            <label class="form-label" for="create_start_time">Start time</label>
+            <input type="time" id="create_start_time" name="start_time" class="form-control" value="18:00" required>
           </div>
           <div class="form-group">
-            <label class="form-label">Guest Capacity</label>
-            <input type="number" name="guest_capacity" class="form-control" value="500" required>
+            <label class="form-label" for="create_end_time">End time</label>
+            <input type="time" id="create_end_time" name="end_time" class="form-control" value="23:30">
+          </div>
+        </div>
+
+        <div class="form-grid-2">
+          <div class="form-group">
+            <label class="form-label" for="create_venue_name">Venue name<span class="ds-req" aria-hidden="true">*</span></label>
+            <input type="text" id="create_venue_name" name="venue_name" class="form-control" placeholder="Serena Grand Ballroom" required>
+            <div class="ds-field-error" data-error-for="create_venue_name">Please enter a venue name.</div>
+          </div>
+          <div class="form-group">
+            <label class="form-label" for="create_guest_capacity">Guest capacity</label>
+            <input type="number" id="create_guest_capacity" name="guest_capacity" class="form-control" value="500" min="1" required>
+            <div class="ds-field-error" data-error-for="create_guest_capacity">Please enter a valid capacity (at least 1).</div>
           </div>
         </div>
 
         <div class="form-group">
-          <label class="form-label">Venue Physical Address</label>
-          <input type="text" name="venue_address" class="form-control" placeholder="Ohio Street, City Centre, Dar es Salaam">
+          <label class="form-label" for="create_venue_address">Venue address</label>
+          <input type="text" id="create_venue_address" name="venue_address" class="form-control" placeholder="Ohio Street, City Centre, Dar es Salaam">
         </div>
 
         <div class="form-group">
-          <label class="form-label">Event Description & Protocol Guidelines</label>
-          <textarea name="description" class="form-control" rows="3" placeholder="Dress code: Black Tie. VIP attendees must present digital QR pass at Gate 1."></textarea>
+          <label class="form-label" for="create_description">Description</label>
+          <textarea id="create_description" name="description" class="form-control" rows="3" placeholder="Dress code, arrival instructions, or protocol guidelines"></textarea>
         </div>
       </div>
       <div class="modal-footer">
-        <button type="button" class="btn btn-secondary" data-modal-close>Cancel</button>
-        <button type="submit" class="btn btn-primary"><?= svgIcon('check', 16) ?> Create & Publish Event</button>
+        <button type="button" class="ds-btn" data-modal-close>Cancel</button>
+        <button type="submit" class="ds-btn ds-btn-primary"><?= svgIcon('check', 16) ?> Create &amp; publish event</button>
       </div>
     </form>
   </div>
 </div>
 
-<!-- Modal: Edit Existing Event -->
-<div class="modal-backdrop" id="editEventModal">
-  <div class="modal modal-lg">
+<!-- Modal: Edit event -->
+<div class="modal-backdrop" id="editEventModal" role="dialog" aria-modal="true" aria-labelledby="editEventModalTitle">
+  <div class="modal">
     <div class="modal-header">
-      <h3 class="modal-title">Edit Event Specifications</h3>
-      <button type="button" class="modal-close" data-modal-close>&times;</button>
+      <h3 class="modal-title" id="editEventModalTitle">Edit event</h3>
+      <button type="button" class="modal-close" data-modal-close aria-label="Close modal">&times;</button>
     </div>
-    <form method="POST" action="events.php" id="editEventForm">
+    <form method="POST" action="events.php" id="editEventForm" novalidate>
       <input type="hidden" name="action" value="edit_event">
       <input type="hidden" name="event_id" id="edit_event_id">
 
       <div class="modal-body">
         <div class="form-group">
-          <label class="form-label">Event Title <span style="color:var(--danger)">*</span></label>
+          <label class="form-label" for="edit_title">Event title<span class="ds-req" aria-hidden="true">*</span></label>
           <input type="text" name="title" id="edit_title" class="form-control" required>
+          <div class="ds-field-error" data-error-for="edit_title">Please enter an event title.</div>
         </div>
 
         <div class="form-grid-2">
           <div class="form-group">
-            <label class="form-label">Start Date <span style="color:var(--danger)">*</span></label>
+            <label class="form-label" for="edit_start_date">Start date<span class="ds-req" aria-hidden="true">*</span></label>
             <input type="date" name="start_date" id="edit_start_date" class="form-control" required>
+            <div class="ds-field-error" data-error-for="edit_start_date">Please select a start date.</div>
           </div>
           <div class="form-group">
-            <label class="form-label">End Date</label>
+            <label class="form-label" for="edit_end_date">End date</label>
             <input type="date" name="end_date" id="edit_end_date" class="form-control">
           </div>
         </div>
 
         <div class="form-grid-2">
           <div class="form-group">
-            <label class="form-label">Start Time</label>
+            <label class="form-label" for="edit_start_time">Start time</label>
             <input type="time" name="start_time" id="edit_start_time" class="form-control" required>
           </div>
           <div class="form-group">
-            <label class="form-label">End Time</label>
+            <label class="form-label" for="edit_end_time">End time</label>
             <input type="time" name="end_time" id="edit_end_time" class="form-control">
           </div>
         </div>
 
         <div class="form-grid-2">
           <div class="form-group">
-            <label class="form-label">Venue Name <span style="color:var(--danger)">*</span></label>
+            <label class="form-label" for="edit_venue_name">Venue name<span class="ds-req" aria-hidden="true">*</span></label>
             <input type="text" name="venue_name" id="edit_venue_name" class="form-control" required>
+            <div class="ds-field-error" data-error-for="edit_venue_name">Please enter a venue name.</div>
           </div>
           <div class="form-group">
-            <label class="form-label">Guest Capacity</label>
-            <input type="number" name="guest_capacity" id="edit_guest_capacity" class="form-control" required>
+            <label class="form-label" for="edit_guest_capacity">Guest capacity</label>
+            <input type="number" name="guest_capacity" id="edit_guest_capacity" class="form-control" min="1" required>
+            <div class="ds-field-error" data-error-for="edit_guest_capacity">Please enter a valid capacity (at least 1).</div>
           </div>
         </div>
 
         <div class="form-group">
-          <label class="form-label">Venue Physical Address</label>
+          <label class="form-label" for="edit_venue_address">Venue address</label>
           <input type="text" name="venue_address" id="edit_venue_address" class="form-control">
         </div>
 
-        <div class="form-grid-2">
-          <div class="form-group">
-            <label class="form-label">Publication Status</label>
-            <select name="status" id="edit_status" class="form-control">
-              <option value="published">Published (Active)</option>
-              <option value="draft">Draft (Private)</option>
-              <option value="archived">Archived</option>
-            </select>
-          </div>
+        <div class="form-group">
+          <label class="form-label" for="edit_status">Status</label>
+          <select name="status" id="edit_status" class="form-control">
+            <option value="published">Published</option>
+            <option value="draft">Draft</option>
+            <option value="archived">Archived</option>
+          </select>
         </div>
 
         <div class="form-group">
-          <label class="form-label">Event Description & Protocol Guidelines</label>
+          <label class="form-label" for="edit_description">Description</label>
           <textarea name="description" id="edit_description" class="form-control" rows="3"></textarea>
         </div>
       </div>
       <div class="modal-footer">
-        <button type="button" class="btn btn-secondary" data-modal-close>Cancel</button>
-        <button type="submit" class="btn btn-primary"><?= svgIcon('check', 16) ?> Save Changes</button>
+        <button type="button" class="ds-btn" data-modal-close>Cancel</button>
+        <button type="submit" class="ds-btn ds-btn-primary"><?= svgIcon('check', 16) ?> Save changes</button>
       </div>
     </form>
   </div>
@@ -455,6 +455,44 @@ require_once __DIR__ . '/includes/header.php';
 </form>
 
 <script>
+function wireEventFormValidation(formId) {
+  const form = document.getElementById(formId);
+  if (!form) return;
+  const fields = Array.from(form.querySelectorAll('input[required], select[required], textarea[required]'));
+
+  function checkField(field) {
+    const errEl = form.querySelector(`[data-error-for="${field.id}"]`);
+    let valid = true;
+    const val = (field.value || '').trim();
+    if (!val) valid = false;
+    else if (field.type === 'number' && Number(val) < 1) valid = false;
+    field.classList.toggle('is-invalid', !valid);
+    if (errEl) errEl.classList.toggle('is-visible', !valid);
+    return valid;
+  }
+
+  fields.forEach((f) => {
+    f.addEventListener('input', () => checkField(f));
+    f.addEventListener('change', () => checkField(f));
+  });
+
+  form.addEventListener('submit', (e) => {
+    let firstBad = null;
+    fields.forEach((f) => {
+      if (!checkField(f) && !firstBad) firstBad = f;
+    });
+    if (firstBad) {
+      e.preventDefault();
+      firstBad.focus();
+    }
+  });
+}
+
+document.addEventListener('DOMContentLoaded', () => {
+  wireEventFormValidation('createEventForm');
+  wireEventFormValidation('editEventForm');
+});
+
 function openEditEventModal(evt) {
   document.getElementById('edit_event_id').value = evt.id;
   document.getElementById('edit_title').value = evt.title || '';
@@ -468,26 +506,62 @@ function openEditEventModal(evt) {
   document.getElementById('edit_status').value = evt.status || 'published';
   document.getElementById('edit_description').value = evt.description || '';
 
+  const form = document.getElementById('editEventForm');
+  if (form) {
+    form.querySelectorAll('.is-invalid').forEach((el) => el.classList.remove('is-invalid'));
+    form.querySelectorAll('.ds-field-error.is-visible').forEach((el) => el.classList.remove('is-visible'));
+  }
+
   const modal = document.getElementById('editEventModal');
-  modal.classList.add('active');
+  if (modal) {
+    if (typeof window.openPortalModal === 'function') window.openPortalModal(modal);
+    else { modal.classList.add('open'); document.body.style.overflow = 'hidden'; }
+  }
 }
 
 async function confirmDeleteEvent(eventId, eventTitle, guestCount) {
   const result = await window.showConfirmDialog({
-    title: 'DELETE & ARCHIVE EVENT?',
-    subtitle: 'High Impact Event Action',
-    message: `Are you sure you want to delete and archive <strong>${eventTitle}</strong>?<br><br>
+    title: 'Delete Event?',
+    subtitle: 'Permanent Deletion',
+    message: `Are you sure you want to delete <strong>${eventTitle}</strong>?<br><br>
               <div style="background:rgba(220,38,38,0.08);padding:10px 14px;border-radius:8px;border-left:3px solid #DC2626;font-size:0.84rem;color:var(--text-secondary);text-align:left;">
-                <strong>Warning:</strong> This event currently has <strong>${guestCount}</strong> registered guests. Archiving will disable public RSVP submissions and gate check-in, but preserved records remain in your audit logs.
+                <strong>Warning:</strong> This event currently has <strong>${guestCount}</strong> registered guests. Deleting it will permanently remove its guests, passes, check-ins, and saved card design.
               </div>`,
-    confirmText: 'Yes, Archive Event',
+    confirmText: 'Delete Event',
     cancelText: 'Cancel',
     type: 'danger'
   });
 
-  if (result && result.confirmed) {
-    document.getElementById('delete_event_id').value = eventId;
-    document.getElementById('deleteEventForm').submit();
+  const confirmed = (result === true) || (result && result.confirmed);
+  if (!confirmed) return;
+
+  try {
+    const res = await fetch('api/manage_events.php', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ action: 'delete', event_id: eventId })
+    });
+    const data = await res.json();
+    if (data.success) {
+      const row = document.getElementById(`event-row-${eventId}`);
+      if (row) {
+        row.style.transition = 'opacity 0.2s ease';
+        row.style.opacity = '0';
+        setTimeout(() => {
+          row.remove();
+          const tbody = document.querySelector('#eventsTable tbody');
+          if (tbody && tbody.querySelectorAll('tr:not(.empty-row)').length === 0) {
+            tbody.innerHTML = '<tr class="empty-row"><td colspan="7">No events registered yet. Click "Create New Event" to get started.</td></tr>';
+          }
+        }, 200);
+      }
+      if (window.Toast) window.Toast.success(data.message || 'Event deleted.');
+    } else {
+      if (window.Toast) window.Toast.error(data.message || 'Failed to delete event.');
+    }
+  } catch (err) {
+    console.error('Delete event error:', err);
+    if (window.Toast) window.Toast.error('Network error while deleting event.');
   }
 }
 </script>

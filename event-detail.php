@@ -38,7 +38,6 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action']) && $_POST['
 // Event Metrics
 $totalGuests = (int)(db_fetch_one("SELECT COUNT(*) as cnt FROM guests WHERE event_id = :id AND deleted_at IS NULL", ['id' => $eventId])['cnt'] ?? 0);
 $checkedIn = (int)(db_fetch_one("SELECT COUNT(*) as cnt FROM check_ins WHERE event_id = :id", ['id' => $eventId])['cnt'] ?? 0);
-$acceptedRsvps = (int)(db_fetch_one("SELECT COUNT(*) as cnt FROM rsvp_records WHERE event_id = :id AND response = 'accepted'", ['id' => $eventId])['cnt'] ?? 0);
 $gates = db_fetch_all("
     SELECT g.*, 
            (SELECT COUNT(*) FROM check_ins WHERE gate_id = g.id) as scan_count 
@@ -78,7 +77,7 @@ require_once __DIR__ . '/includes/header.php';
     <p class="page-subtitle"><?= e($event['venue_name']) ?> &bull; <?= date('l, F j, Y', strtotime($event['start_date'])) ?> at <?= e($event['start_time']) ?></p>
   </div>
   <div class="page-actions">
-    <a href="designer.php?event_id=<?= $event['id'] ?>" class="btn btn-secondary">
+    <a href="invitation_studio.php?event_id=<?= $event['id'] ?>" class="btn btn-secondary">
       <?= svgIcon('palette', 16) ?> Invitation Cards
     </a>
     <a href="scanner.php?event_id=<?= $event['id'] ?>" class="btn btn-primary">
@@ -112,16 +111,6 @@ require_once __DIR__ . '/includes/header.php';
     <div class="stat-info">
       <div class="stat-value"><?= number_format($checkedIn) ?></div>
       <div class="stat-label">Verified Check-ins</div>
-    </div>
-  </div>
-
-  <div class="stat-card">
-    <div class="stat-icon yellow">
-      <?= svgIcon('message', 22) ?>
-    </div>
-    <div class="stat-info">
-      <div class="stat-value"><?= number_format($acceptedRsvps) ?></div>
-      <div class="stat-label">Confirmed RSVPs</div>
     </div>
   </div>
 

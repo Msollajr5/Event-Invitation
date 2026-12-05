@@ -1,31 +1,72 @@
 <?php
-$pageTitle = 'Live Attendance Monitor';
+$pageTitle = 'Attendance';
 $currentPage = 'attendance';
 require_once __DIR__ . '/config/db.php';
+require_once __DIR__ . '/includes/ui_components.php';
 require_auth();
 
 $userEvents = get_user_events();
-$eventId = (int)($_GET['event_id'] ?? get_active_event_id() ?? 1);
+$eventId = (int)($_GET['event_id'] ?? get_active_event_id() ?? ($userEvents[0]['id'] ?? 1));
 require_event_access($eventId);
-$allEvents = $userEvents;
+$currentEvent = db_fetch_one("SELECT * FROM events WHERE id = :id", ['id' => $eventId]);
 
-// Metrics
-$totalGuests = (int)(db_fetch_one("SELECT COUNT(*) as cnt FROM guests WHERE event_id = :id", ['id' => $eventId])['cnt'] ?? 0);
+// Handle Attendance CSV Export
+if (isset($_GET['action']) && $_GET['action'] === 'export_attendance_csv') {
+    $qFilter = strtolower(trim((string)($_GET['q'] ?? '')));
+    $catFilter = strtolower(trim((string)($_GET['category'] ?? '')));
+    $gateFilter = strtolower(trim((string)($_GET['gate'] ?? '')));
+
+    $rows = db_fetch_all("
+        SELECT c.id, c.attendee_count, c.checked_in_at,
+               g.full_name as guest_name, g.phone,
+               gc.name as category_name,
+               gt.name as gate_name,
+               u.name as officer_name
+        FROM check_ins c
+        JOIN guests g ON c.guest_id = g.id
+        LEFT JOIN guest_categories gc ON g.guest_category_id = gc.id
+        LEFT JOIN gates gt ON c.gate_id = gt.id
+        LEFT JOIN users u ON c.verified_by = u.id
+        WHERE c.event_id = :id
+        ORDER BY c.id DESC
+    ", ['id' => $eventId]);
+
+    $csvRows = [];
+    foreach ($rows as $r) {
+        $catName = $r['category_name'] ?: 'Regular';
+        $gateName = $r['gate_name'] ?: 'Main Gate';
+        if ($catFilter !== '' && strtolower($catName) !== $catFilter) continue;
+        if ($gateFilter !== '' && strtolower($gateName) !== $gateFilter) continue;
+        if ($qFilter !== '') {
+            $hay = strtolower(implode(' ', [$r['guest_name'] ?? '', $catName, $gateName, $r['officer_name'] ?? '']));
+            if (!str_contains($hay, $qFilter)) continue;
+        }
+        $csvRows[] = [
+            $r['id'],
+            $r['guest_name'],
+            $catName,
+            $r['phone'] ?: '',
+            $gateName,
+            (int)($r['attendee_count'] ?? 1),
+            $r['officer_name'] ?: 'Gate Officer',
+            $r['checked_in_at'] ?: ''
+        ];
+    }
+
+    ui_export_csv(
+        'attendance_log_event_' . $eventId . '.csv',
+        ['Check-in ID', 'Guest Name', 'Category', 'Phone', 'Gate', 'Guests Admitted', 'Verified By', 'Check-in Time'],
+        $csvRows
+    );
+}
+
+$totalGuests = (int)(db_fetch_one("SELECT COUNT(*) as cnt FROM guests WHERE event_id = :id AND deleted_at IS NULL", ['id' => $eventId])['cnt'] ?? 0);
 $totalCheckedIn = (int)(db_fetch_one("SELECT COUNT(*) as cnt FROM check_ins WHERE event_id = :id", ['id' => $eventId])['cnt'] ?? 0);
+$remaining = max(0, $totalGuests - $totalCheckedIn);
 $checkInRate = $totalGuests > 0 ? round(($totalCheckedIn / $totalGuests) * 100, 1) : 0;
 
-// Gate Breakdown
-$gates = db_fetch_all("
-    SELECT g.*, 
-           (SELECT COUNT(*) FROM check_ins WHERE gate_id = g.id) as scan_count
-    FROM gates g
-    WHERE g.event_id = :id
-    ORDER BY g.id ASC
-", ['id' => $eventId]);
-
-// Check-in Records
 $checkinLog = db_fetch_all("
-    SELECT c.*, g.full_name as guest_name, gc.name as category_name, 
+    SELECT c.*, g.full_name as guest_name, gc.name as category_name,
            gt.name as gate_name, u.name as officer_name
     FROM check_ins c
     JOIN guests g ON c.guest_id = g.id
@@ -36,160 +77,90 @@ $checkinLog = db_fetch_all("
     ORDER BY c.id DESC
 ", ['id' => $eventId]);
 
+$categories = db_fetch_all("SELECT id, name FROM guest_categories ORDER BY id ASC");
+$gates = db_fetch_all("SELECT id, name FROM gates WHERE event_id = :id ORDER BY id ASC", ['id' => $eventId]);
+
 require_once __DIR__ . '/includes/header.php';
 ?>
 
-<!-- Page Header -->
-<div class="page-header">
+<div class="ds-header">
   <div>
-    <div style="display:flex;align-items:center;gap:8px;margin-bottom:6px;">
-      <span class="badge badge-success">LIVE TELEMETRY</span>
-      <span style="font-size:0.8rem;color:var(--text-muted);">Auto-refreshes every 15s</span>
-    </div>
-    <h1 class="page-title">Live Attendance Monitor</h1>
-    <p class="page-subtitle">Real-time gate ingress throughput, turnstile telemetry and headcounts</p>
+    <h1 class="ds-title">Attendance</h1>
+    <p class="ds-subtitle"><?= e($currentEvent['title'] ?? 'Event') ?> &middot; Check-in log</p>
   </div>
-
-  <div class="page-actions">
-    <form method="GET" action="attendance.php" style="display:flex;gap:10px;align-items:center;">
-      <select name="event_id" class="form-control" style="width:auto;min-width:240px;" onchange="this.form.submit()">
-        <?php foreach ($allEvents as $ev): ?>
-          <option value="<?= $ev['id'] ?>" <?= $ev['id'] == $eventId ? 'selected' : '' ?>>
-            <?= e($ev['title']) ?>
-          </option>
-        <?php endforeach; ?>
-      </select>
-    </form>
-    <a href="scanner.php?event_id=<?= $eventId ?>" class="btn btn-primary">
-      <?= svgIcon('qr', 16) ?> Launch Gate Scanner
+  <div class="ds-header-actions">
+    <?= ui_event_switcher($userEvents, $eventId, 'attendance.php') ?>
+    <a href="attendance.php?event_id=<?= $eventId ?>&action=export_attendance_csv" class="ds-btn" data-ds-export-link>Export CSV</a>
+    <a href="scanner.php?event_id=<?= $eventId ?>" class="ds-btn ds-btn-primary">
+      <?= svgIcon('qr', 15) ?> Open scanner
     </a>
   </div>
 </div>
 
-<!-- Attendance Stats -->
-<div class="stats-grid">
-  <div class="stat-card">
-    <div class="stat-icon green">
-      <?= svgIcon('check-circle', 22) ?>
-    </div>
-    <div class="stat-info">
-      <div class="stat-value"><?= number_format($totalCheckedIn) ?></div>
-      <div class="stat-label">Verified Attendees In Venue</div>
-    </div>
-  </div>
-
-  <div class="stat-card">
-    <div class="stat-icon orange">
-      <?= svgIcon('users', 22) ?>
-    </div>
-    <div class="stat-info">
-      <div class="stat-value"><?= number_format($totalGuests) ?></div>
-      <div class="stat-label">Expected Guest Capacity</div>
-    </div>
-  </div>
-
-  <div class="stat-card">
-    <div class="stat-icon blue">
-      <?= svgIcon('chart', 22) ?>
-    </div>
-    <div class="stat-info">
-      <div class="stat-value"><?= $checkInRate ?>%</div>
-      <div class="stat-label">Arrival Turnout Rate</div>
-    </div>
-  </div>
-
-  <div class="stat-card">
-    <div class="stat-icon yellow">
-      <?= svgIcon('clock', 22) ?>
-    </div>
-    <div class="stat-info">
-      <div class="stat-value"><?= number_format(max(0, $totalGuests - $totalCheckedIn)) ?></div>
-      <div class="stat-label">Remaining Expected</div>
-    </div>
-  </div>
+<div class="ds-kpi-grid">
+  <?= ui_kpi_card('Invited', number_format($totalGuests)) ?>
+  <?= ui_kpi_card('Checked in', number_format($totalCheckedIn)) ?>
+  <?= ui_kpi_card('Remaining', number_format($remaining)) ?>
+  <?= ui_kpi_card('Attendance rate', $checkInRate . '%') ?>
 </div>
 
-<!-- Gate Breakdown Row -->
-<div class="card">
-  <div class="card-header">
-    <h3 class="card-title">Throughput Breakdown by Checkpoint Gate</h3>
-  </div>
-  <div class="card-body">
-    <div class="grid grid-3">
-      <?php if (empty($gates)): ?>
-        <p style="color:var(--text-muted);text-align:center;grid-column:1/-1;">No gates configured for this event.</p>
-      <?php else: ?>
-        <?php foreach ($gates as $g): 
-          $gatePct = $totalCheckedIn > 0 ? round(($g['scan_count'] / $totalCheckedIn) * 100, 1) : 0;
-        ?>
-          <div style="background:var(--surface-3);border:1px solid var(--border);border-radius:var(--radius-sm);padding:18px;">
-            <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;">
-              <strong style="color:var(--text-primary);"><?= e($g['name']) ?></strong>
-              <span class="badge badge-primary"><?= $g['scan_count'] ?> scans</span>
-            </div>
-            <div style="height:6px;background:rgba(0,0,0,0.06);border-radius:99px;overflow:hidden;margin-bottom:8px;">
-              <div style="height:100%;background:#FF7A00;width:<?= $gatePct ?>%;border-radius:99px;"></div>
-            </div>
-            <div style="display:flex;justify-content:space-between;font-size:0.75rem;color:var(--text-muted);">
-              <span><?= $gatePct ?>% of total volume</span>
-              <a href="scanner.php?event_id=<?= $eventId ?>&gate_id=<?= $g['id'] ?>" style="color:#FF7A00;font-weight:700;">Open Scanner &rarr;</a>
-            </div>
-          </div>
-        <?php endforeach; ?>
-      <?php endif; ?>
-    </div>
-  </div>
-</div>
+<?= ui_filter_bar([
+  'table' => '#attendanceTable',
+  'searchPlaceholder' => 'Search guest, gate, or officer...',
+  'unitSingular' => 'check-in',
+  'unitPlural' => 'check-ins',
+  'totalCount' => count($checkinLog),
+  'filters' => [
+    [
+      'key' => 'category',
+      'label' => 'Category',
+      'options' => array_map(static fn($c) => ['value' => $c['name'], 'label' => $c['name']], $categories)
+    ],
+    [
+      'key' => 'gate',
+      'label' => 'Gate',
+      'options' => array_map(static fn($g) => ['value' => $g['name'], 'label' => $g['name']], $gates)
+    ]
+  ]
+]) ?>
 
-<!-- Real-time Verified Entry Log -->
-<div class="card">
-  <div class="card-header">
-    <div>
-      <h3 class="card-title">Live Gate Ingress Stream</h3>
-      <p class="card-subtitle">Chronological record of verified attendees</p>
-    </div>
-    <div class="search-box" style="max-width:240px;">
-      <?= svgIcon('search', 14) ?>
-      <input type="text" placeholder="Filter stream..." data-table-search="#attendanceLogTable">
-    </div>
-  </div>
-  <div class="table-responsive">
-    <table class="data-table" id="attendanceLogTable">
+<div class="ds-table-card">
+  <div class="ds-table-wrap">
+    <table class="ds-table" id="attendanceTable" data-page-size="15">
       <thead>
         <tr>
-          <th>Attendee Name</th>
-          <th>VIP Category</th>
-          <th>Entrance Gate</th>
-          <th>Headcount</th>
-          <th>Verified By Officer</th>
-          <th>Timestamp</th>
+          <th data-sort>Guest</th>
+          <th data-sort>Category</th>
+          <th data-sort>Gate</th>
+          <th data-sort>Guests</th>
+          <th data-sort>Time</th>
           <th>Status</th>
-          <th style="text-align:right;">Actions</th>
+          <th style="text-align:right;width:64px;"></th>
         </tr>
       </thead>
       <tbody>
         <?php if (empty($checkinLog)): ?>
-          <tr class="empty-row"><td colspan="8">No verified check-ins recorded for this event yet.</td></tr>
+          <tr class="empty-row">
+            <td colspan="7"><?= ui_empty_state('No check-ins recorded for this event yet.', 'Open scanner', 'scanner.php?event_id=' . $eventId) ?></td>
+          </tr>
         <?php else: ?>
-          <?php foreach ($checkinLog as $log): ?>
-            <tr id="checkin-row-<?= $log['id'] ?>">
-              <td>
-                <strong><?= e($log['guest_name']) ?></strong>
+          <?php foreach ($checkinLog as $log):
+            $catName = $log['category_name'] ?: 'Regular';
+            $gateName = $log['gate_name'] ?: 'Main Gate';
+          ?>
+            <tr id="checkin-row-<?= (int)$log['id'] ?>" data-category="<?= e($catName) ?>" data-gate="<?= e($gateName) ?>">
+              <td style="font-weight:500;"><?= e($log['guest_name']) ?></td>
+              <td><span class="ds-pill"><?= e($catName) ?></span></td>
+              <td style="color:var(--ds-ink-2);"><?= e($gateName) ?></td>
+              <td data-sort-val="<?= (int)$log['attendee_count'] ?>"><?= (int)$log['attendee_count'] ?></td>
+              <td style="color:var(--ds-ink-muted);white-space:nowrap;" data-sort-val="<?= e($log['checked_in_at']) ?>">
+                <?= e(ui_time_ago($log['checked_in_at'])) ?>
               </td>
-              <td>
-                <span class="badge badge-primary" style="background:rgba(255,122,0,0.1);color:#FF7A00;border:1px solid rgba(255,122,0,0.25);">
-                  <?= e($log['category_name'] ?: 'Regular') ?>
-                </span>
-              </td>
-              <td><?= e($log['gate_name'] ?: 'Gate 1') ?></td>
-              <td><span class="badge badge-secondary"><?= $log['attendee_count'] ?> person(s)</span></td>
-              <td><?= e($log['officer_name'] ?: 'Gate Officer') ?></td>
-              <td style="white-space:nowrap;font-size:0.8rem;color:var(--text-secondary);"><?= e($log['checked_in_at']) ?></td>
-              <td><span class="badge badge-success"><?= svgIcon('check', 12) ?> In Venue</span></td>
+              <td><span class="ds-status is-success"><span class="ds-dot ds-dot-success"></span>Checked in</span></td>
               <td style="text-align:right;">
-                <button type="button" class="btn btn-secondary btn-sm" onclick="reverseCheckin(<?= $log['id'] ?>, '<?= addslashes(e($log['guest_name'])) ?>', <?= $log['invitation_id'] ?>)" style="color:var(--danger);font-size:0.75rem;padding:5px 12px;border-color:rgba(220,38,38,0.25);" title="Reverse this admission check-in">
-                  <?= svgIcon('refresh', 12) ?> Reverse
-                </button>
+                <?= ui_row_menu([
+                  ['label' => 'Reverse check-in', 'danger' => true, 'onclick' => "reverseCheckin(" . (int)$log['id'] . ", '" . addslashes(e($log['guest_name'])) . "', " . (int)$log['invitation_id'] . ")"]
+                ]) ?>
               </td>
             </tr>
           <?php endforeach; ?>
@@ -202,25 +173,21 @@ require_once __DIR__ . '/includes/header.php';
 <script>
 async function reverseCheckin(checkinId, guestName, invitationId) {
   const result = await window.showConfirmDialog({
-    title: 'REVERSE CHECK-IN ADMISSION',
-    subtitle: 'Authorized Verification Officer Action',
-    message: `Are you sure you want to reverse the gate check-in for <strong>${guestName}</strong>?<br><br>This will revoke their verified entry and permit them to check in again.`,
-    confirmText: 'Reverse Admission',
+    title: 'Reverse check-in',
+    subtitle: 'Permit re-entry at gate',
+    message: `Reverse the check-in for <strong>${guestName}</strong>? They will be able to scan in again.`,
+    confirmText: 'Reverse check-in',
     cancelText: 'Cancel',
     type: 'danger',
     input: true,
-    inputLabel: 'Reason for Reversal (Required):',
-    inputPlaceholder: 'e.g. Accidental scan, wrong badge issued, testing...',
+    inputLabel: 'Reason (required):',
+    inputPlaceholder: 'e.g. Accidental scan',
     inputRequired: true
   });
 
   if (!result || !result.confirmed) return;
-
   const reason = (result.value || '').trim();
-  if (!reason) {
-    window.Toast.warning('A justification reason is required to reverse a check-in.');
-    return;
-  }
+  if (!reason) return;
 
   try {
     const fd = new URLSearchParams();
@@ -236,26 +203,20 @@ async function reverseCheckin(checkinId, guestName, invitationId) {
     const data = await res.json();
 
     if (data.success) {
-      window.Toast.success(data.message || 'Check-in successfully reversed.');
+      if (window.Toast) window.Toast.success(data.message || 'Check-in reversed.');
       const row = document.getElementById(`checkin-row-${checkinId}`);
       if (row) {
-        row.style.transition = 'all 0.35s ease';
-        row.style.opacity = '0';
-        row.style.transform = 'scale(0.95)';
-        setTimeout(() => row.remove(), 350);
+        row.remove();
+        const tbl = document.getElementById('attendanceTable');
+        if (tbl && tbl._dsRefresh) tbl._dsRefresh();
       }
     } else {
-      window.Toast.error(data.message || 'Unable to reverse check-in.');
+      if (window.Toast) window.Toast.error(data.message || 'Unable to reverse check-in.');
     }
   } catch (err) {
-    window.Toast.error('Network communication error with reversal API.');
+    if (window.Toast) window.Toast.error('Network error.');
   }
 }
-
-// Auto-refresh attendance every 30 seconds if idle
-let refreshTimer = setTimeout(() => {
-  window.location.reload();
-}, 30000);
 </script>
 
 <?php require_once __DIR__ . '/includes/footer.php'; ?>

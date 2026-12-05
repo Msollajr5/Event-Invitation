@@ -106,8 +106,27 @@ if ((int)$tokenRow['event_id'] !== $eventId) {
     exit;
 }
 
-// 4. Gate Category-Based Access Control
+// 4. Gate Category-Based Access Control (auto-resolve valid gate for event so FK never fails)
 $gate = db_fetch_one("SELECT * FROM gates WHERE id = :gid", ['gid' => $gateId]);
+if (!$gate) {
+    $gate = db_fetch_one("SELECT * FROM gates WHERE event_id = :eid ORDER BY id ASC LIMIT 1", ['eid' => $eventId]);
+}
+if (!$gate) {
+    try {
+        $newGateId = db_insert('gates', [
+            'event_id' => $eventId,
+            'name' => 'Main Gate',
+            'code' => 'GATE-' . $eventId . '-01',
+            'is_active' => 1,
+            'allowed_categories' => 'all',
+            'created_at' => date('Y-m-d H:i:s'),
+        ]);
+        $gate = ['id' => $newGateId, 'name' => 'Main Gate', 'allowed_categories' => 'all'];
+    } catch (Throwable $t) {
+        $gate = null;
+    }
+}
+$resolvedGateId = $gate ? (int)$gate['id'] : null;
 $gateName = $gate['name'] ?? 'Main Gate';
 $allowedCats = trim($gate['allowed_categories'] ?? 'all');
 
@@ -173,31 +192,115 @@ if ($existingCheckin) {
     exit;
 }
 
-// 6. VALID ENTRY -> Process Atomic Check-in
+// 6. VALID ENTRY -> Process Atomic Race-Safe Check-in
 $user = auth_user();
-$verifiedBy = $user['id'] ?? 1;
+$verifiedBy = !empty($user['id']) ? (int)$user['id'] : null;
 $officerName = $user['name'] ?? 'Gate Officer';
-$checkinAttendees = min($attendeeCount, (int)$tokenRow['permitted_attendees']);
+$checkinAttendees = max(1, min($attendeeCount, max(1, (int)($tokenRow['permitted_attendees'] ?? 1))));
+$nowTs = date('Y-m-d H:i:s');
 
-$checkinId = db_insert('check_ins', [
-    'invitation_id' => $tokenRow['invitation_id'],
-    'guest_id' => $tokenRow['guest_id'],
+$checkinData = [
+    'invitation_id' => (int)$tokenRow['invitation_id'],
+    'guest_id' => (int)$tokenRow['guest_id'],
     'event_id' => $eventId,
-    'gate_id' => $gateId,
     'verified_by' => $verifiedBy,
     'verification_method' => 'qr',
     'attendee_count' => $checkinAttendees,
-    'checked_in_at' => date('Y-m-d H:i:s')
-]);
+    'checked_in_at' => $nowTs
+];
+if ($resolvedGateId !== null) {
+    $checkinData['gate_id'] = $resolvedGateId;
+}
 
-// Update invitation status and check-in flag
-db_update('invitations', [
-    'status' => 'delivered',
-    'is_checked_in' => 1
-], 'id = :id', ['id' => $tokenRow['invitation_id']]);
+$pdo = get_db();
+try {
+    $pdo->beginTransaction();
 
-if (!empty($tokenRow['id'])) {
-    db_query("UPDATE qr_tokens SET scan_count = scan_count + 1, last_scanned_at = CURRENT_TIMESTAMP WHERE id = :qid", ['qid' => $tokenRow['id']]);
+    // Re-check inside transaction to minimize race window
+    $existingInTx = db_fetch_one("
+        SELECT c.*, gt.name as gate_name
+        FROM check_ins c
+        LEFT JOIN gates gt ON c.gate_id = gt.id
+        WHERE c.invitation_id = :invId
+        ORDER BY c.id ASC
+        LIMIT 1
+    ", ['invId' => $tokenRow['invitation_id']]);
+
+    if ($existingInTx) {
+        $pdo->rollBack();
+        echo json_encode([
+            'status' => 'DUPLICATE',
+            'message' => 'Already scanned',
+            'color' => 'red',
+            'data' => [
+                'invitation_id' => (int)$tokenRow['invitation_id'],
+                'check_in_id' => (int)$existingInTx['id'],
+                'guest_name' => $tokenRow['guest_name'],
+                'guest_category' => $tokenRow['guest_category'] ?? 'Regular',
+                'category_color' => $tokenRow['category_color'] ?? '#3b82f6',
+                'reference_code' => $tokenRow['reference_code'],
+                'first_checked_in_at' => $existingInTx['checked_in_at'],
+                'first_gate' => $existingInTx['gate_name'] ?: 'Main Gate',
+                'verified_by' => $existingInTx['verified_by']
+            ]
+        ]);
+        exit;
+    }
+
+    $checkinId = db_insert('check_ins', $checkinData);
+
+    // Update invitation status and check-in flag
+    db_update('invitations', [
+        'status' => 'delivered',
+        'is_checked_in' => 1
+    ], 'id = :id', ['id' => $tokenRow['invitation_id']]);
+
+    if (!empty($tokenRow['id'])) {
+        db_query("UPDATE qr_tokens SET scan_count = scan_count + 1, last_scanned_at = CURRENT_TIMESTAMP WHERE id = :qid", ['qid' => $tokenRow['id']]);
+    }
+
+    $pdo->commit();
+} catch (PDOException $e) {
+    if ($pdo->inTransaction()) {
+        $pdo->rollBack();
+    }
+    $msg = $e->getMessage();
+    if ($e->getCode() === '23000' || stripos($msg, 'Duplicate') !== false || stripos($msg, 'UNIQUE') !== false) {
+        $first = db_fetch_one("
+            SELECT c.*, gt.name as gate_name
+            FROM check_ins c
+            LEFT JOIN gates gt ON c.gate_id = gt.id
+            WHERE c.invitation_id = :invId
+            ORDER BY c.id ASC
+            LIMIT 1
+        ", ['invId' => $tokenRow['invitation_id']]);
+        echo json_encode([
+            'status' => 'DUPLICATE',
+            'message' => 'Already scanned',
+            'color' => 'red',
+            'data' => [
+                'invitation_id' => (int)$tokenRow['invitation_id'],
+                'check_in_id' => (int)($first['id'] ?? 0),
+                'guest_name' => $tokenRow['guest_name'],
+                'guest_category' => $tokenRow['guest_category'] ?? 'Regular',
+                'category_color' => $tokenRow['category_color'] ?? '#3b82f6',
+                'reference_code' => $tokenRow['reference_code'],
+                'first_checked_in_at' => $first['checked_in_at'] ?? null,
+                'first_gate' => $first['gate_name'] ?? 'Main Gate',
+                'verified_by' => $first['verified_by'] ?? null
+            ]
+        ]);
+        exit;
+    }
+    app_log_error('Atomic check-in failed', $e);
+    http_response_code(500);
+    echo json_encode([
+        'status' => 'ERROR',
+        'message' => 'Could not record check-in. Please try again.',
+        'color' => 'red',
+        'data' => null
+    ]);
+    exit;
 }
 
 audit_log(
@@ -209,7 +312,7 @@ audit_log(
 
 echo json_encode([
     'status' => 'VALID',
-    'message' => 'ENTRY APPROVED - ACCESS GRANTED',
+    'message' => 'Thanks for coming',
     'color' => 'green',
     'data' => [
         'invitation_id' => (int)$tokenRow['invitation_id'],
@@ -220,7 +323,7 @@ echo json_encode([
         'reference_code' => $tokenRow['reference_code'],
         'permitted_attendees' => $tokenRow['permitted_attendees'],
         'checked_in_attendees' => $checkinAttendees,
-        'checked_in_at' => date('Y-m-d H:i:s'),
+        'checked_in_at' => $nowTs,
         'entrance_gate' => $gateName,
         'verification_officer' => $officerName,
         'event_title' => $tokenRow['event_title']

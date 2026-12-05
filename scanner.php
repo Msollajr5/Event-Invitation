@@ -8,8 +8,13 @@ $userEvents = get_user_events();
 $eventId = (int)($_GET['event_id'] ?? get_active_event_id() ?? 1);
 $gateId = (int)($_GET['gate_id'] ?? 1);
 
-// Get gates for this event
-$gates = db_fetch_all("SELECT id, name, code, allowed_categories FROM gates WHERE event_id = :id ORDER BY id ASC", ['id' => $eventId]);
+// Get gates for this event (with fallback if allowed_categories column is absent)
+try {
+    $gates = db_fetch_all("SELECT id, name, code, allowed_categories FROM gates WHERE event_id = :id ORDER BY id ASC", ['id' => $eventId]);
+} catch (Throwable $t) {
+    app_log_error('Scanner gates query fallback', $t);
+    $gates = db_fetch_all("SELECT id, name, code, 'all' AS allowed_categories FROM gates WHERE event_id = :id ORDER BY id ASC", ['id' => $eventId]);
+}
 if (empty($gates)) {
     $gates = [['id' => 1, 'name' => 'Main Gate 1', 'code' => 'GATE-1', 'allowed_categories' => 'all']];
 }
@@ -45,9 +50,22 @@ require_once __DIR__ . '/includes/header.php';
 
   <div class="page-actions">
     <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;">
-      <div style="display:flex;align-items:center;gap:6px;background:var(--card-bg, #fff);border:1px solid var(--border-color);border-radius:8px;padding:4px 10px;">
-        <span style="font-size:0.75rem;font-weight:700;color:var(--text-muted);text-transform:uppercase;">Gate:</span>
-        <select id="gateSelect" class="form-control" style="border:none;background:transparent;padding:4px;font-size:0.85rem;font-weight:600;min-width:160px;cursor:pointer;" onchange="updateGateSelection(this.value)">
+      <?php if (!empty($userEvents)): ?>
+        <div style="display:flex;align-items:center;gap:6px;background:var(--glass-subtle, rgba(255,255,255,0.4));border:1px solid var(--ds-border, var(--border));border-radius:10px;padding:4px 10px;">
+          <span style="font-size:12px;font-weight:500;color:var(--ds-ink-muted);">Event:</span>
+          <select id="scannerEventSelect" class="form-control" style="border:none !important;background:transparent !important;padding:4px;font-size:13px;font-weight:500;max-width:210px;cursor:pointer;" onchange="location.href='scanner.php?event_id='+encodeURIComponent(this.value)">
+            <?php foreach ($userEvents as $ev): ?>
+              <option value="<?= (int)$ev['id'] ?>" <?= ((int)$ev['id'] === $eventId) ? 'selected' : '' ?>>
+                <?= e($ev['title']) ?>
+              </option>
+            <?php endforeach; ?>
+          </select>
+        </div>
+      <?php endif; ?>
+
+      <div style="display:flex;align-items:center;gap:6px;background:var(--glass-subtle, rgba(255,255,255,0.4));border:1px solid var(--ds-border, var(--border));border-radius:10px;padding:4px 10px;">
+        <span style="font-size:12px;font-weight:500;color:var(--ds-ink-muted);">Gate:</span>
+        <select id="gateSelect" class="form-control" style="border:none !important;background:transparent !important;padding:4px;font-size:13px;font-weight:500;min-width:160px;cursor:pointer;" onchange="updateGateSelection(this.value)">
           <?php foreach ($gates as $g): ?>
             <option value="<?= $g['id'] ?>" <?= ((int)$g['id'] === $gateId) ? 'selected' : '' ?> data-allowed="<?= e($g['allowed_categories'] ?? 'all') ?>">
               <?= e($g['name']) ?> (<?= strtoupper($g['allowed_categories'] ?? 'ALL') ?>)
@@ -61,6 +79,10 @@ require_once __DIR__ . '/includes/header.php';
       </div>
     </div>
   </div>
+</div>
+
+<!-- Full-Screen Glass QR Scan Result Overlay -->
+<div id="scanResultBanner" class="ds-scan-overlay" role="dialog" aria-modal="true" aria-live="assertive" style="display:none;">
 </div>
 
 <div class="scanner-container" style="display:grid;grid-template-columns:1.2fr 1fr;gap:24px;">
@@ -81,7 +103,13 @@ require_once __DIR__ . '/includes/header.php';
           </select>
         </div>
 
-        <div style="display:flex;gap:8px;">
+        <div style="display:flex;gap:8px;flex-wrap:wrap;">
+          <button id="scanImageBtn" type="button" class="btn btn-secondary btn-sm" onclick="document.getElementById('qrImageFileInput').click()" style="background:#27272A;color:#FFFFFF;border-color:#3F3F46;padding:5px 10px;" title="Scan QR from image file">
+            <?= svgIcon('upload', 13) ?>
+            <span style="font-size:0.78rem;">Scan Image</span>
+          </button>
+          <input type="file" id="qrImageFileInput" accept="image/*" style="display:none;" onchange="scanQrFromImageFile(this)">
+          <input type="file" id="qrNativeCameraInput" accept="image/*" capture="environment" style="display:none;" onchange="scanQrFromImageFile(this)">
           <button id="switchFacingBtn" type="button" class="btn btn-secondary btn-sm" style="display:none;background:#27272A;color:#FFFFFF;border-color:#3F3F46;padding:5px 10px;" title="Switch Front/Rear Camera">
             <?= svgIcon('refresh', 13) ?>
             <span style="font-size:0.78rem;">Flip</span>
@@ -92,22 +120,36 @@ require_once __DIR__ . '/includes/header.php';
         </div>
       </div>
 
-      <!-- Video Feed & Laser Scan Viewport -->
-      <div class="scanner-box" id="scannerViewport" style="position:relative;min-height:360px;background:#000000;display:flex;align-items:center;justify-content:center;overflow:hidden;">
-        <div id="reader" style="width:100%;height:100%;min-height:360px;"></div>
-        <div class="scanner-laser" id="scannerLaser" style="display:none;"></div>
+      <!-- Video Feed & Centered Scan Viewport -->
+      <div class="scanner-box" id="scannerViewport">
+        <div id="reader"></div>
+        <div class="scanner-reticle" id="scannerReticle" style="display:none;" aria-hidden="true">
+          <div class="scanner-reticle-box">
+            <span class="sc-corner sc-tl"></span>
+            <span class="sc-corner sc-tr"></span>
+            <span class="sc-corner sc-bl"></span>
+            <span class="sc-corner sc-br"></span>
+            <div class="scanner-laser" id="scannerLaser"></div>
+          </div>
+          <div class="scanner-reticle-tip">Align QR code inside the frame</div>
+        </div>
         
-        <div id="cameraStandby" style="text-align:center;padding:48px 24px;color:#A1A1AA;z-index:2;">
+        <div id="cameraStandby">
           <div style="width:72px;height:72px;border-radius:50%;background:rgba(255,122,0,0.12);color:#FF7A00;display:flex;align-items:center;justify-content:center;margin:0 auto 16px;box-shadow:0 0 20px rgba(255,122,0,0.2);">
             <?= svgIcon('qr', 38) ?>
           </div>
           <div style="font-size:1.15rem;font-weight:700;color:#FFFFFF;margin-bottom:6px;">High-Speed QR Scanner</div>
-          <p style="font-size:0.85rem;max-width:320px;margin:0 auto 20px;color:#9CA3AF;">
-            Click <strong>Start Camera</strong> to verify guest QR passes in real time with hardware autofocus.
+          <p style="font-size:0.85rem;max-width:320px;margin:0 auto 18px;color:#9CA3AF;">
+            Tap <strong>Enable Camera</strong> for live scanning, or <strong>Take QR Photo</strong> on any phone.
           </p>
-          <button type="button" onclick="startCamera()" class="btn btn-primary" style="margin:0 auto;">
-            <?= svgIcon('eye', 16) ?> Enable Camera
-          </button>
+          <div style="display:flex;gap:10px;justify-content:center;flex-wrap:wrap;">
+            <button type="button" onclick="startCamera()" class="btn btn-primary">
+              <?= svgIcon('eye', 16) ?> Enable Camera
+            </button>
+            <button type="button" onclick="document.getElementById('qrNativeCameraInput').click()" class="btn btn-secondary" style="background:#27272A;color:#FFFFFF;border-color:#3F3F46;">
+              📷 Take QR Photo
+            </button>
+          </div>
         </div>
 
         <!-- Camera Error Notification inside viewport -->
@@ -143,31 +185,9 @@ require_once __DIR__ . '/includes/header.php';
           </div>
 
           <!-- Live Autocomplete Dropdown -->
-          <div id="guestSearchResults" style="display:none;position:absolute;top:100%;left:0;right:80px;background:var(--card-bg, #fff);border:1px solid var(--border-color);border-radius:10px;margin-top:4px;box-shadow:0 12px 28px rgba(0,0,0,0.18);z-index:50;max-height:240px;overflow-y:auto;">
+          <div id="guestSearchResults" style="display:none;position:absolute;top:100%;left:0;right:80px;background:var(--glass-strong, #fff);border:1px solid var(--ds-border);border-radius:10px;margin-top:4px;box-shadow:var(--glass-shadow);z-index:50;max-height:240px;overflow-y:auto;">
           </div>
         </form>
-
-        <!-- Quick 1-Click Test Badges -->
-        <div style="margin-top:14px;padding-top:12px;border-top:1px dashed var(--border-color);">
-          <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
-            <span style="font-size:0.75rem;font-weight:700;color:var(--text-muted);text-transform:uppercase;">Fast Tests:</span>
-            <button type="button" class="btn btn-secondary btn-sm" onclick="verifyPassToken('DEMO-TOKEN-VIP-REG-01')">
-              Dr. Reginald (VIP)
-            </button>
-            <button type="button" class="btn btn-secondary btn-sm" onclick="verifyPassToken('DEMO-TOKEN-VIP-AMI-02')">
-              Hon. Amina (VVIP)
-            </button>
-            <button type="button" class="btn btn-secondary btn-sm" onclick="verifyPassToken('DEMO-TOKEN-VIP-JOS-03')">
-              Eng. Joseph (VIP)
-            </button>
-            <button type="button" class="btn btn-secondary btn-sm" onclick="verifyPassToken('DEMO-TOKEN-REG-BAR-04')">
-              Baraka Mushi (Regular)
-            </button>
-            <button type="button" class="btn btn-secondary btn-sm" onclick="verifyPassToken('NON-EXISTENT-PASS-KEY')">
-              Invalid Token
-            </button>
-          </div>
-        </div>
       </div>
     </div>
   </div>
@@ -228,30 +248,33 @@ function updateGateSelection(gateId) {
   document.getElementById('gateCategoryBadge').textContent = 'Allowed: ' + allowed.toUpperCase();
 }
 
-// Camera device enumeration and population
+let userSelectedCamera = false;
+
+// Camera device enumeration (called ONLY after camera permission is granted so mobile browsers never lock on page load)
 async function discoverCameras() {
   const cameraSelect = document.getElementById('cameraSourceSelect');
   const flipBtn = document.getElementById('switchFacingBtn');
+  if (!navigator.mediaDevices || !navigator.mediaDevices.enumerateDevices) return;
 
   try {
-    const devices = await Html5Qrcode.getCameras();
-    if (devices && devices.length > 0) {
+    const all = await navigator.mediaDevices.enumerateDevices();
+    const devices = all.filter(d => d.kind === 'videoinput' && d.deviceId);
+    if (devices.length > 0) {
       cameraSelect.innerHTML = '';
       devices.forEach((dev, idx) => {
         const option = document.createElement('option');
-        option.value = dev.id;
+        option.value = dev.deviceId;
         option.text = dev.label || `Camera ${idx + 1}`;
+        if (currentCameraId && dev.deviceId === currentCameraId) option.selected = true;
         cameraSelect.appendChild(option);
       });
-
-      currentCameraId = devices[0].id;
       cameraSelect.style.display = 'inline-block';
       if (devices.length > 1) {
         flipBtn.style.display = 'inline-flex';
       }
-
       cameraSelect.onchange = function() {
         currentCameraId = this.value;
+        userSelectedCamera = true;
         if (isCameraActive) {
           stopCamera().then(() => startCamera());
         }
@@ -262,10 +285,6 @@ async function discoverCameras() {
   }
 }
 
-document.addEventListener('DOMContentLoaded', () => {
-  discoverCameras();
-});
-
 function toggleCamera() {
   if (isCameraActive) {
     stopCamera();
@@ -274,8 +293,29 @@ function toggleCamera() {
   }
 }
 
+function getQrScannerConfig() {
+  return {
+    fps: 10,
+    disableFlip: false
+  };
+}
+
+function createFreshScanner() {
+  if (html5QrCode) {
+    try { html5QrCode.clear(); } catch (e) {}
+  }
+  const readerEl = document.getElementById('reader');
+  if (readerEl) readerEl.innerHTML = '';
+  const ctorCfg = { verbose: false };
+  if (typeof Html5QrcodeSupportedFormats !== 'undefined') {
+    ctorCfg.formatsToSupport = [Html5QrcodeSupportedFormats.QR_CODE];
+  }
+  html5QrCode = new Html5Qrcode("reader", ctorCfg);
+  return html5QrCode;
+}
+
 async function startCamera() {
-  const laser = document.getElementById('scannerLaser');
+  const reticle = document.getElementById('scannerReticle');
   const standby = document.getElementById('cameraStandby');
   const btn = document.getElementById('toggleCameraBtn');
   const statusDot = document.getElementById('cameraStatusDot');
@@ -284,34 +324,89 @@ async function startCamera() {
 
   errBanner.style.display = 'none';
 
-  if (!html5QrCode) {
-    html5QrCode = new Html5Qrcode("reader");
+  if (typeof Html5Qrcode === 'undefined') {
+    document.getElementById('cameraErrorMessage').textContent = 'QR scanner library failed to load. Please reload the page.';
+    errBanner.style.display = 'block';
+    return;
   }
 
-  const config = {
-    fps: 12,
-    qrbox: { width: 260, height: 260 },
-    aspectRatio: 1.0
-  };
+  const isSecure = window.isSecureContext || location.protocol === 'https:' || location.hostname === 'localhost' || location.hostname === '127.0.0.1';
+  if (!isSecure || !navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+    document.getElementById('cameraErrorMessage').innerHTML =
+      'Live phone camera requires <strong>HTTPS</strong>. Open via <strong>https://</strong> or tap <strong>📷 Take QR Photo</strong> to scan with your phone camera.';
+    errBanner.style.display = 'block';
+    return;
+  }
 
-  const cameraConstraint = currentCameraId ? currentCameraId : { facingMode: currentFacingMode };
+  btn.disabled = true;
+  statusText.textContent = 'Opening Camera...';
 
-  try {
-    await html5QrCode.start(cameraConstraint, config, onScanSuccess);
+  const config = getQrScannerConfig();
+  const attempts = [];
+  if (userSelectedCamera && currentCameraId) {
+    attempts.push(currentCameraId);
+  }
+  // Always prefer rear camera via facingMode first on mobile
+  attempts.push({ facingMode: currentFacingMode });
+  attempts.push({ facingMode: currentFacingMode === 'environment' ? 'user' : 'environment' });
+
+  let started = false;
+  let lastErr = null;
+  for (const constraint of attempts) {
+    try {
+      const scanner = createFreshScanner();
+      await scanner.start(constraint, config, onScanSuccess, () => {});
+      started = true;
+      break;
+    } catch (e) {
+      lastErr = e;
+    }
+  }
+
+  // Final fallback: enumerate cameras explicitly if facingMode constraints failed
+  if (!started) {
+    try {
+      const cams = await Html5Qrcode.getCameras();
+      if (cams && cams.length > 0) {
+        const rear = cams.find(d => /back|rear|environment/i.test(d.label || '')) || cams[0];
+        const scanner = createFreshScanner();
+        await scanner.start(rear.id, config, onScanSuccess, () => {});
+        currentCameraId = rear.id;
+        started = true;
+      }
+    } catch (e) {
+      lastErr = e;
+    }
+  }
+
+  btn.disabled = false;
+
+  if (started) {
     isCameraActive = true;
     standby.style.display = 'none';
-    laser.style.display = 'block';
+    if (reticle) reticle.style.display = 'flex';
+    // Ensure iOS Safari plays video inline without fullscreen jump
+    const vid = document.querySelector('#reader video');
+    if (vid) {
+      vid.setAttribute('playsinline', 'true');
+      vid.setAttribute('webkit-playsinline', 'true');
+      vid.muted = true;
+    }
     btn.textContent = 'Stop Camera';
     btn.classList.replace('btn-primary', 'btn-danger');
     statusDot.style.background = '#059669';
     statusDot.style.boxShadow = '0 0 8px #059669';
     statusText.textContent = 'Camera Active (Scanning)';
-  } catch (err) {
+    discoverCameras();
+  } else {
     isCameraActive = false;
-    document.getElementById('cameraErrorMessage').textContent = "Camera Error: " + (err.message || err);
+    statusText.textContent = 'Camera Inactive';
+    const rawMsg = (lastErr && lastErr.message) ? lastErr.message : String(lastErr || 'Permission denied');
+    document.getElementById('cameraErrorMessage').innerHTML =
+      'Camera could not open (' + escapeHtml(rawMsg) + '). Allow camera permission in browser settings, or tap <strong>📷 Take QR Photo</strong>.';
     errBanner.style.display = 'block';
     if (window.Toast) {
-      window.Toast.warning("Unable to start camera. Please ensure camera permissions are allowed, or use manual guest lookup below.");
+      window.Toast.warning("Camera blocked or unavailable. Tap 'Take QR Photo' to scan with your phone camera.");
     }
   }
 }
@@ -323,8 +418,9 @@ async function stopCamera() {
     } catch (e) {}
   }
   isCameraActive = false;
-  document.getElementById('cameraStandby').style.display = 'block';
-  document.getElementById('scannerLaser').style.display = 'none';
+  document.getElementById('cameraStandby').style.display = 'flex';
+  const reticle = document.getElementById('scannerReticle');
+  if (reticle) reticle.style.display = 'none';
   const btn = document.getElementById('toggleCameraBtn');
   btn.textContent = 'Start Camera';
   btn.classList.replace('btn-danger', 'btn-primary');
@@ -332,6 +428,27 @@ async function stopCamera() {
   statusDot.style.background = '#71717A';
   statusDot.style.boxShadow = 'none';
   document.getElementById('cameraStatusText').textContent = 'Camera Inactive';
+}
+
+async function scanQrFromImageFile(inputEl) {
+  const file = inputEl && inputEl.files && inputEl.files[0];
+  if (!file) return;
+  const errBanner = document.getElementById('cameraErrorBanner');
+  errBanner.style.display = 'none';
+  try {
+    if (isCameraActive) await stopCamera();
+    if (!html5QrCode) {
+      html5QrCode = new Html5Qrcode("reader", { verbose: false });
+    }
+    const decodedText = await html5QrCode.scanFile(file, false);
+    onScanSuccess(decodedText);
+  } catch (err) {
+    document.getElementById('cameraErrorMessage').textContent = 'No readable QR code found in the selected image.';
+    errBanner.style.display = 'block';
+    if (window.Toast) window.Toast.error('Could not decode a QR code from that image.');
+  } finally {
+    inputEl.value = '';
+  }
 }
 
 document.getElementById('toggleCameraBtn').addEventListener('click', toggleCamera);
@@ -368,17 +485,26 @@ window.addEventListener('pagehide', () => {
   }
 });
 
+function extractTokenFromScan(decodedText) {
+  const raw = (decodedText || '').trim();
+  if (!raw) return '';
+  try {
+    const url = new URL(raw, window.location.origin);
+    const paramToken = url.searchParams.get('token') || url.searchParams.get('g');
+    if (paramToken) return paramToken.trim();
+  } catch (e) {}
+  const m = raw.match(/[?&](?:token|g)=([^&#]+)/i);
+  if (m && m[1]) {
+    try { return decodeURIComponent(m[1]).trim(); } catch (e) { return m[1].trim(); }
+  }
+  return raw;
+}
+
 function onScanSuccess(decodedText) {
   // Concurrency guard: debounce rapid scans
   if (isVerifying) return;
-
-  let token = (decodedText || '').trim();
-  if (token.includes('token=')) {
-    try {
-      const url = new URL(token);
-      token = url.searchParams.get('token') || token;
-    } catch (e) {}
-  }
+  const token = extractTokenFromScan(decodedText);
+  if (!token) return;
   verifyPassToken(token);
 }
 
@@ -414,16 +540,25 @@ function verifyPassToken(token) {
     </div>
   `;
 
-  fetch(`api/verify.php?token=${encodeURIComponent(token)}&event_id=${eventId}&gate_id=${gateId}`)
-    .then(res => res.json())
+  fetch(`api/verify.php?token=${encodeURIComponent(token)}&event_id=${eventId}&gate_id=${gateId}`, {
+    credentials: 'same-origin'
+  })
+    .then(async res => {
+      const txt = await res.text();
+      try {
+        return JSON.parse(txt);
+      } catch (e) {
+        throw new Error(`HTTP ${res.status}: Server returned non-JSON response`);
+      }
+    })
     .then(data => {
       renderVerificationResult(data, token);
     })
     .catch(err => {
       resultContent.innerHTML = `
         <div style="color:var(--danger);font-weight:700;padding:24px 0;">
-          <div style="font-size:1.1rem;margin-bottom:6px;">Network Connection Error</div>
-          <p style="font-size:0.84rem;color:var(--text-secondary);">Could not reach the verification service. Please try again.</p>
+          <div style="font-size:1.1rem;margin-bottom:6px;">Verification Service Error</div>
+          <p style="font-size:0.84rem;color:var(--text-secondary);">${escapeHtml(err && err.message ? err.message : 'Could not reach the verification service. Please try again.')}</p>
         </div>
       `;
     })
@@ -434,6 +569,67 @@ function verifyPassToken(token) {
       }, 1200);
     });
 }
+
+let scanBannerActive = false;
+
+function showScanBanner(kind, title, subtitle, extraHtml) {
+  const banner = document.getElementById('scanResultBanner');
+  if (!banner) return;
+  scanBannerActive = true;
+
+  // Pause active camera while overlay is visible so it does not double-scan
+  if (isCameraActive) {
+    stopCamera();
+  }
+
+  const isSuccess = kind === 'success';
+  const stateCls = isSuccess ? 'is-success' : 'is-error';
+  const iconSvg = isSuccess
+    ? '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>'
+    : '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg>';
+
+  banner.style.display = 'flex';
+  document.body.style.overflow = 'hidden';
+  banner.innerHTML = `
+    <div class="ds-scan-card">
+      <div class="ds-scan-icon ${stateCls}">${iconSvg}</div>
+      <h2 class="ds-scan-title ${stateCls}">${escapeHtml(title)}</h2>
+      ${subtitle ? `<p class="ds-scan-sub">${subtitle}</p>` : ''}
+      ${extraHtml ? `<div class="ds-scan-meta">${extraHtml}</div>` : '<div class="ds-scan-meta"></div>'}
+      <button type="button" class="ds-btn ds-btn-primary" id="scanAnotherBtn" onclick="scanAnotherQrCode()" style="width:100%;height:44px;font-size:15px;">
+        Scan another QR code
+      </button>
+    </div>
+  `;
+  const btn = document.getElementById('scanAnotherBtn');
+  if (btn) setTimeout(() => btn.focus(), 60);
+}
+
+function scanAnotherQrCode() {
+  const banner = document.getElementById('scanResultBanner');
+  if (banner) {
+    banner.style.display = 'none';
+    banner.innerHTML = '';
+  }
+  document.body.style.overflow = '';
+  scanBannerActive = false;
+  isVerifying = false;
+
+  const standby = document.getElementById('resultStandby');
+  const content = document.getElementById('resultContent');
+  const card = document.getElementById('resultCard');
+  if (standby) standby.style.display = 'block';
+  if (content) { content.style.display = 'none'; content.innerHTML = ''; }
+  if (card) card.style.borderColor = '';
+
+  startCamera();
+}
+
+document.addEventListener('keydown', (e) => {
+  if (e.key === 'Escape' && scanBannerActive) {
+    scanAnotherQrCode();
+  }
+});
 
 function renderVerificationResult(data, token) {
   const resultContent = document.getElementById('resultContent');
@@ -448,152 +644,106 @@ function renderVerificationResult(data, token) {
     if (window.playChime) window.playChime('success');
     resultCard.style.borderColor = 'rgba(5,150,105,0.4)';
 
-    resultContent.innerHTML = `
-      <div style="width:72px;height:72px;border-radius:50%;background:rgba(5,150,105,0.12);color:#059669;display:flex;align-items:center;justify-content:center;margin:0 auto 16px;box-shadow:0 0 24px rgba(5,150,105,0.35);">
-        <svg xmlns="http://www.w3.org/2000/svg" width="40" height="40" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"/></svg>
-      </div>
-      <span class="badge badge-success" style="font-size:0.82rem;padding:5px 16px;margin-bottom:8px;font-weight:700;">ACCESS GRANTED</span>
-      <h2 style="font-size:1.55rem;font-weight:800;color:var(--text-primary);margin-bottom:4px;">${escapeHtml(d.guest_name)}</h2>
-      
-      <div style="display:inline-flex;align-items:center;gap:6px;margin-bottom:14px;">
-        <span class="badge" style="background:${d.category_color || '#3b82f6'};color:#fff;font-weight:700;font-size:0.78rem;padding:3px 10px;">${escapeHtml(d.guest_category)}</span>
-        <span style="font-family:monospace;font-size:0.85rem;color:var(--text-muted);font-weight:600;">${escapeHtml(d.reference_code)}</span>
-      </div>
+    const guestSubtitle = d.guest_name
+      ? `<strong>${escapeHtml(d.guest_name)}</strong>${d.guest_category ? ' &bull; ' + escapeHtml(d.guest_category) : ''}`
+      : '';
+    const extraInfo = `<div style="font-size:0.85rem;color:#374151;">Admitted ${d.checked_in_attendees || 1} guest(s) &bull; ${escapeHtml(d.entrance_gate || 'Main Gate')}</div>`;
+    showScanBanner('success', 'Thanks for coming', guestSubtitle, extraInfo);
 
-      <div style="background:var(--surface-3, rgba(255,255,255,0.04));border:1px solid var(--border-color);border-radius:10px;padding:14px 18px;text-align:left;font-size:0.85rem;margin-bottom:16px;">
-        <div style="display:flex;justify-content:space-between;margin-bottom:6px;">
-          <span style="color:var(--text-muted);">Admitted Attendees:</span>
-          <strong>${d.checked_in_attendees || 1} Person(s) (of ${d.permitted_attendees || 1} allowed)</strong>
-        </div>
-        <div style="display:flex;justify-content:space-between;margin-bottom:6px;">
-          <span style="color:var(--text-muted);">Entrance Gate:</span>
-          <strong>${escapeHtml(d.entrance_gate)}</strong>
-        </div>
-        <div style="display:flex;justify-content:space-between;">
-          <span style="color:var(--text-muted);">Verified At:</span>
-          <strong>${escapeHtml(d.checked_in_at)}</strong>
-        </div>
+    resultContent.innerHTML = `
+      <div style="width:64px;height:64px;border-radius:50%;background:rgba(5,150,105,0.12);color:#059669;display:flex;align-items:center;justify-content:center;margin:0 auto 12px;">
+        <svg xmlns="http://www.w3.org/2000/svg" width="34" height="34" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"/></svg>
       </div>
+      <h3 style="font-size:1.25rem;font-weight:800;color:#059669;margin-bottom:4px;">Thanks for coming</h3>
+      <div style="font-size:1.05rem;font-weight:700;color:var(--text-primary);margin-bottom:10px;">${escapeHtml(d.guest_name || '')}</div>
+      <div style="font-size:0.82rem;color:var(--text-muted);">${escapeHtml(d.entrance_gate || 'Main Gate')} &bull; ${escapeHtml(d.checked_in_at || '')}</div>
     `;
 
-    appendSessionLog(d.guest_name, 'APPROVED', '#059669', d.guest_category);
-    if (window.Toast) window.Toast.success(`Approved: ${d.guest_name} (${d.guest_category})`);
-  } 
+    appendSessionLog(d.guest_name || 'Guest', 'CHECKED IN', '#059669', d.guest_category);
+  }
   else if (data.status === 'DUPLICATE') {
     if (window.playChime) window.playChime('error');
     resultCard.style.borderColor = 'rgba(220,38,38,0.4)';
 
-    const safeGuestName = escapeHtml(d.guest_name || 'Pass Bearer');
+    const safeGuestName = escapeHtml(d.guest_name || '');
+    const scanTime = d.first_checked_in_at ? escapeHtml(d.first_checked_in_at) : '';
     const checkinId = d.check_in_id || 0;
     const invId = d.invitation_id || 0;
 
+    const dupSubtitle = safeGuestName
+      ? `${safeGuestName}${scanTime ? ' — scanned at ' + scanTime : ''}`
+      : (scanTime ? `Original scan time: ${scanTime}` : 'This pass has already been checked in.');
+    const reverseHtml = `
+      <div style="margin-top:8px;">
+        <button type="button" class="btn btn-secondary btn-sm" onclick="reversePassFromScanner(${checkinId}, ${invId}, '${safeGuestName.replace(/'/g, "\\'")}', '${token.replace(/'/g, "\\'")}')" style="color:#B91C1C;border-color:rgba(220,38,38,0.35);">
+          Reverse check-in
+        </button>
+      </div>
+    `;
+    showScanBanner('error', 'Already scanned', dupSubtitle, reverseHtml);
+
     resultContent.innerHTML = `
-      <div style="width:72px;height:72px;border-radius:50%;background:rgba(220,38,38,0.12);color:#DC2626;display:flex;align-items:center;justify-content:center;margin:0 auto 16px;box-shadow:0 0 24px rgba(220,38,38,0.35);">
-        <svg xmlns="http://www.w3.org/2000/svg" width="40" height="40" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+      <div style="width:64px;height:64px;border-radius:50%;background:rgba(220,38,38,0.12);color:#DC2626;display:flex;align-items:center;justify-content:center;margin:0 auto 12px;">
+        <svg xmlns="http://www.w3.org/2000/svg" width="34" height="34" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
       </div>
-      <span class="badge badge-danger" style="font-size:0.82rem;padding:5px 16px;margin-bottom:8px;font-weight:700;">DUPLICATE ENTRY</span>
-      <h2 style="font-size:1.45rem;font-weight:800;color:#DC2626;margin-bottom:4px;">ANTI-PASSBACK ALERT</h2>
-      <div style="font-size:1.05rem;font-weight:700;color:var(--text-primary);margin-bottom:12px;">${safeGuestName}</div>
-
-      <div style="background:rgba(220,38,38,0.06);border:1px solid rgba(220,38,38,0.25);border-radius:10px;padding:14px 18px;text-align:left;font-size:0.85rem;margin-bottom:14px;">
-        <div style="color:#DC2626;font-weight:700;margin-bottom:6px;">⚠️ Ticket already checked in:</div>
-        <div>First Check-in: <strong>${escapeHtml(d.first_checked_in_at || 'Earlier')}</strong></div>
-        <div>Gate Used: <strong>${escapeHtml(d.first_gate || 'Station')}</strong></div>
-      </div>
-
-      <button type="button" class="btn btn-secondary btn-sm" onclick="reversePassFromScanner(${checkinId}, ${invId}, '${safeGuestName.replace(/'/g, "\\'")}', '${token.replace(/'/g, "\\'")}')" style="color:var(--danger);border-color:rgba(220,38,38,0.35);width:100%;justify-content:center;font-size:0.84rem;padding:10px 14px;">
-        <?= svgIcon('refresh', 14) ?>
-        <span>Reverse Previous Check-In (Authorize Re-entry)</span>
-      </button>
+      <h3 style="font-size:1.25rem;font-weight:800;color:#DC2626;margin-bottom:4px;">Already scanned</h3>
+      <div style="font-size:1rem;font-weight:700;color:var(--text-primary);margin-bottom:6px;">${safeGuestName}</div>
+      <div style="font-size:0.82rem;color:var(--text-muted);">First scanned: <strong>${scanTime || 'Earlier'}</strong></div>
     `;
 
-    appendSessionLog(d.guest_name || 'Duplicate Pass', 'DUPLICATE', '#DC2626', d.guest_category);
-    if (window.Toast) window.Toast.error(`Duplicate Pass: Already checked in at ${d.first_checked_in_at}`);
+    appendSessionLog(d.guest_name || 'Duplicate Pass', 'ALREADY SCANNED', '#DC2626', d.guest_category);
   }
   else if (data.status === 'UNAUTHORIZED_CATEGORY') {
     if (window.playChime) window.playChime('error');
-    resultCard.style.borderColor = 'rgba(245,158,11,0.4)';
+    resultCard.style.borderColor = 'rgba(220,38,38,0.4)';
+    showScanBanner('error', 'Invalid QR code', `${escapeHtml(d.guest_name || '')} — not authorized for ${escapeHtml(d.entrance_gate || 'this gate')}`, '');
 
     resultContent.innerHTML = `
-      <div style="width:72px;height:72px;border-radius:50%;background:rgba(245,158,11,0.12);color:#F59E0B;display:flex;align-items:center;justify-content:center;margin:0 auto 16px;box-shadow:0 0 24px rgba(245,158,11,0.35);">
-        <svg xmlns="http://www.w3.org/2000/svg" width="40" height="40" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><line x1="4.93" y1="4.93" x2="19.07" y2="19.07"/></svg>
-      </div>
-      <span class="badge badge-warning" style="font-size:0.82rem;padding:5px 16px;margin-bottom:8px;font-weight:700;">GATE RESTRICTION</span>
-      <h2 style="font-size:1.4rem;font-weight:800;color:#F59E0B;margin-bottom:4px;">UNAUTHORIZED CATEGORY</h2>
-      <div style="font-size:1.05rem;font-weight:700;color:var(--text-primary);margin-bottom:12px;">${escapeHtml(d.guest_name)}</div>
-
-      <div style="background:rgba(245,158,11,0.08);border:1px solid rgba(245,158,11,0.3);border-radius:10px;padding:14px 18px;text-align:left;font-size:0.85rem;margin-bottom:14px;">
-        <div style="margin-bottom:6px;">Guest Category: <strong style="color:${d.category_color || '#F59E0B'};">${escapeHtml(d.guest_category)}</strong></div>
-        <div style="margin-bottom:6px;">Current Gate: <strong>${escapeHtml(d.entrance_gate)}</strong></div>
-        <div style="color:#B45309;font-weight:700;">Permitted at this gate: ${escapeHtml(d.allowed_categories)}</div>
-      </div>
-      <p style="font-size:0.82rem;color:var(--text-secondary);margin:0;">Please direct this attendee to their designated entrance gate.</p>
+      <h3 style="font-weight:800;color:#DC2626;margin-bottom:4px;">Gate Restriction</h3>
+      <div style="font-size:0.95rem;color:var(--text-secondary);">${escapeHtml(d.guest_name || '')} (${escapeHtml(d.guest_category || '')})</div>
     `;
 
-    appendSessionLog(d.guest_name, 'WRONG GATE', '#F59E0B', d.guest_category);
-    if (window.Toast) window.Toast.warning(`Gate Restricted: ${d.guest_category} not allowed at ${d.entrance_gate}`);
+    appendSessionLog(d.guest_name, 'WRONG GATE', '#DC2626', d.guest_category);
   }
   else if (data.status === 'WRONG_EVENT') {
     if (window.playChime) window.playChime('error');
-    resultCard.style.borderColor = 'rgba(245,158,11,0.4)';
+    resultCard.style.borderColor = 'rgba(220,38,38,0.4)';
+    showScanBanner('error', 'Invalid QR code', `Pass belongs to another event: ${escapeHtml(d.event_title || '')}`, '');
 
     resultContent.innerHTML = `
-      <div style="width:72px;height:72px;border-radius:50%;background:rgba(245,158,11,0.12);color:#F59E0B;display:flex;align-items:center;justify-content:center;margin:0 auto 16px;">
-        <?= svgIcon('alert', 40) ?>
-      </div>
-      <span class="badge badge-warning" style="font-size:0.82rem;padding:5px 16px;margin-bottom:8px;font-weight:700;">CROSS-EVENT REJECTION</span>
-      <h3 style="font-weight:800;color:var(--text-primary);margin-bottom:4px;">WRONG EVENT PASS</h3>
-      <div style="font-size:1.05rem;font-weight:700;color:var(--text-primary);margin-bottom:12px;">${escapeHtml(d.guest_name)}</div>
-
-      <div style="background:rgba(245,158,11,0.08);border:1px solid rgba(245,158,11,0.3);border-radius:10px;padding:14px 18px;text-align:left;font-size:0.85rem;margin-bottom:14px;">
-        <div style="color:#B45309;font-weight:700;margin-bottom:6px;">This pass is valid ONLY for:</div>
-        <div style="font-size:0.95rem;font-weight:700;color:var(--text-primary);margin-bottom:4px;">${escapeHtml(d.event_title)}</div>
-        <div style="font-size:0.82rem;color:var(--text-muted);">${escapeHtml(d.venue_name || '')} &bull; ${escapeHtml(d.event_date || '')}</div>
-      </div>
+      <h3 style="font-weight:800;color:#DC2626;margin-bottom:4px;">Wrong Event Pass</h3>
+      <div style="font-size:0.95rem;color:var(--text-secondary);">${escapeHtml(d.event_title || '')}</div>
     `;
 
-    appendSessionLog(d.guest_name || 'Cross-Event Pass', 'WRONG EVENT', '#F59E0B');
-    if (window.Toast) window.Toast.warning(`Wrong Event: Ticket belongs to '${d.event_title}'`);
+    appendSessionLog(d.guest_name || 'Cross-Event Pass', 'WRONG EVENT', '#DC2626');
   }
   else if (data.status === 'REVOKED') {
     if (window.playChime) window.playChime('error');
     resultCard.style.borderColor = 'rgba(220,38,38,0.4)';
+    showScanBanner('error', 'Invalid QR code', `This pass has been revoked${d.guest_name ? ' (' + escapeHtml(d.guest_name) + ')' : ''}.`, '');
 
     resultContent.innerHTML = `
-      <div style="width:72px;height:72px;border-radius:50%;background:rgba(220,38,38,0.12);color:#DC2626;display:flex;align-items:center;justify-content:center;margin:0 auto 16px;box-shadow:0 0 24px rgba(220,38,38,0.35);">
-        <svg xmlns="http://www.w3.org/2000/svg" width="40" height="40" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><line x1="4.93" y1="4.93" x2="19.07" y2="19.07"/></svg>
-      </div>
-      <span class="badge badge-danger" style="font-size:0.82rem;padding:5px 16px;margin-bottom:8px;font-weight:700;">PASS CANCELLED</span>
-      <h2 style="font-size:1.45rem;font-weight:800;color:#DC2626;margin-bottom:4px;">REVOKED INVITATION</h2>
-      <div style="font-size:1.05rem;font-weight:700;color:var(--text-primary);margin-bottom:12px;">${escapeHtml(d.guest_name)}</div>
-
-      <div style="background:rgba(220,38,38,0.06);border:1px solid rgba(220,38,38,0.25);border-radius:10px;padding:14px 18px;text-align:left;font-size:0.85rem;margin-bottom:14px;">
-        <div style="color:#DC2626;font-weight:700;margin-bottom:4px;">Access Prohibited:</div>
-        <div>This digital pass was explicitly revoked or cancelled by event management.</div>
-        <div style="margin-top:6px;font-size:0.8rem;color:var(--text-muted);">Ref: ${escapeHtml(d.reference_code)}</div>
-      </div>
+      <h3 style="font-weight:800;color:#DC2626;margin-bottom:4px;">Revoked Pass</h3>
+      <div style="font-size:0.95rem;color:var(--text-secondary);">${escapeHtml(d.guest_name || '')}</div>
     `;
 
-    appendSessionLog(d.guest_name, 'REVOKED', '#DC2626');
-    if (window.Toast) window.Toast.error(`Revoked Pass: Entry denied for ${d.guest_name}`);
+    appendSessionLog(d.guest_name || 'Revoked Pass', 'REVOKED', '#DC2626');
   }
   else {
     // INVALID
     if (window.playChime) window.playChime('error');
     resultCard.style.borderColor = 'rgba(220,38,38,0.4)';
+    showScanBanner('error', 'Invalid QR code', 'This QR code was not found in the guest registry.', '');
 
     resultContent.innerHTML = `
-      <div style="width:72px;height:72px;border-radius:50%;background:rgba(220,38,38,0.12);color:#DC2626;display:flex;align-items:center;justify-content:center;margin:0 auto 16px;">
-        <svg xmlns="http://www.w3.org/2000/svg" width="40" height="40" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><line x1="15" y1="9" x2="9" y2="15"/><line x1="9" y1="9" x2="15" y2="15"/></svg>
+      <div style="width:64px;height:64px;border-radius:50%;background:rgba(220,38,38,0.12);color:#DC2626;display:flex;align-items:center;justify-content:center;margin:0 auto 12px;">
+        <svg xmlns="http://www.w3.org/2000/svg" width="34" height="34" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
       </div>
-      <span class="badge badge-danger" style="font-size:0.82rem;padding:5px 16px;margin-bottom:8px;font-weight:700;">INVALID PASS</span>
-      <h3 style="font-weight:800;color:var(--text-primary);margin-bottom:4px;">Unrecognized QR Code</h3>
-      <p style="font-size:0.86rem;color:var(--text-secondary);max-width:320px;margin:0 auto 14px;">${escapeHtml(data.message || 'Token not found in system database.')}</p>
-      <div style="font-family:monospace;font-size:0.78rem;background:var(--surface-3);padding:6px 12px;border-radius:6px;color:var(--text-muted);">${escapeHtml(token.substring(0, 32))}</div>
+      <h3 style="font-weight:800;color:#DC2626;margin-bottom:4px;">Invalid QR code</h3>
+      <p style="font-size:0.84rem;color:var(--text-secondary);margin:0;">Unrecognized token.</p>
     `;
 
     appendSessionLog(token.substring(0, 16), 'INVALID', '#DC2626');
-    if (window.Toast) window.Toast.error("Invalid QR code or token not recognized.");
   }
 
   document.getElementById('manualTokenInput').value = '';
@@ -734,12 +884,103 @@ function escapeHtml(str) {
 </script>
 
 <style>
+#scannerViewport {
+  position: relative;
+  width: 100%;
+  aspect-ratio: 4 / 3;
+  min-height: 360px;
+  max-height: 460px;
+  background: #000000;
+  overflow: hidden;
+}
+#reader {
+  position: absolute;
+  inset: 0;
+  width: 100% !important;
+  height: 100% !important;
+}
+#reader video {
+  width: 100% !important;
+  height: 100% !important;
+  object-fit: cover !important;
+  border-radius: 0 !important;
+}
+#reader #qr-shaded-region {
+  border-color: rgba(0, 0, 0, 0.45) !important;
+}
+#cameraStandby {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  padding: 32px 24px;
+  color: #A1A1AA;
+  background: radial-gradient(circle at center, #141418 0%, #09090B 100%);
+  z-index: 3;
+}
+.scanner-reticle {
+  position: absolute;
+  inset: 0;
+  z-index: 4;
+  pointer-events: none;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+}
+.scanner-reticle-box {
+  position: relative;
+  width: min(240px, 68%);
+  aspect-ratio: 1 / 1;
+}
+.sc-corner {
+  position: absolute;
+  width: 26px;
+  height: 26px;
+  border-color: #FF7A00;
+  border-style: solid;
+}
+.sc-tl { top: 0; left: 0; border-width: 3px 0 0 3px; border-top-left-radius: 8px; }
+.sc-tr { top: 0; right: 0; border-width: 3px 3px 0 0; border-top-right-radius: 8px; }
+.sc-bl { bottom: 0; left: 0; border-width: 0 0 3px 3px; border-bottom-left-radius: 8px; }
+.sc-br { bottom: 0; right: 0; border-width: 0 3px 3px 0; border-bottom-right-radius: 8px; }
+.scanner-reticle-box .scanner-laser {
+  position: absolute;
+  left: 8px;
+  right: 8px;
+  top: 50%;
+  height: 2px;
+  background: linear-gradient(90deg, transparent, #FF7A00, transparent);
+  box-shadow: 0 0 12px #FF7A00;
+  animation: scannerSweep 2s ease-in-out infinite;
+}
+.scanner-reticle-tip {
+  background: rgba(9, 9, 11, 0.72);
+  color: #F4F4F5;
+  font-size: 0.76rem;
+  font-weight: 600;
+  padding: 5px 12px;
+  border-radius: 999px;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+}
+@keyframes scannerSweep {
+  0%, 100% { transform: translateY(-90px); }
+  50% { transform: translateY(90px); }
+}
 @keyframes spin {
   100% { transform: rotate(360deg); }
 }
 @media (max-width: 900px) {
   .scanner-container {
     grid-template-columns: 1fr !important;
+  }
+  #scannerViewport {
+    aspect-ratio: 1 / 1;
+    min-height: 320px;
   }
 }
 </style>

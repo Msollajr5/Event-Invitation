@@ -30,7 +30,7 @@
 
   const DEFAULT_TITLES = {
     success: 'Success',
-    error:   'Action Failed',
+    error:   'Action failed',
     warning: 'Attention',
     info:    'Information'
   };
@@ -47,8 +47,17 @@
     const normalizedType = ['success', 'error', 'warning', 'info'].includes(type) ? type : 'info';
     const container = getToastContainer();
 
+    // Prevent duplicate identical toasts from stacking simultaneously
+    const dedupeKey = `${normalizedType}::${String(message).trim()}`;
+    const existing = Array.from(container.querySelectorAll('.leula-toast:not(.hiding)'))
+      .find((el) => el.dataset.toastKey === dedupeKey);
+    if (existing) {
+      return existing;
+    }
+
     const toast = document.createElement('div');
     toast.className = `leula-toast ${normalizedType}`;
+    toast.dataset.toastKey = dedupeKey;
     toast.setAttribute('role', 'alert');
 
     const displayTitle = title || DEFAULT_TITLES[normalizedType];
